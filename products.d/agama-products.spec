@@ -44,6 +44,7 @@ env \
 
 # for now remove kalpa from all builds until it is fixed
 rm -f %{buildroot}%{_datadir}/agama/products.d/kalpa.yaml
+rm -f %{buildroot}%{_datadir}/agama/products.d/kalpa_dnf5.yaml
 
 # Keep only Leap based distros on Leap, Tumbleweed uses version 1699
 %if 0%{?is_opensuse} && 0%{?suse_version} <= 1610
