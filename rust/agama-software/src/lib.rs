@@ -35,6 +35,9 @@
 //! returns a [agama_utils::actors::ActorHandler] to interact with the system
 //! and also creates own separate thread for libzypp to satisfy its requirements.
 
+pub mod backend;
+pub use backend::SoftwareBackend;
+
 pub mod service;
 pub use service::Service;
 
