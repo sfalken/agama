@@ -44,7 +44,6 @@ use zypp_agama::{errors::ZyppResult, ZyppError};
 use crate::{
     callbacks::{self, ask_software_question},
     model::{
-        packages::ResolvableTypeExt,
         registration::RegistrationError,
         state::{self, SoftwareState, AGAMA_REPO_PREFIX},
         WriteIssues,
@@ -113,6 +112,21 @@ impl From<mpsc::error::SendError<SoftwareAction>> for ZyppServerError {
 }
 
 pub type ZyppServerResult<R> = Result<R, ZyppServerError>;
+
+/// Extension trait to convert ResolvableType to zypp_agama::ResolvableKind
+trait ResolvableTypeExt {
+    fn to_zypp_kind(&self) -> zypp_agama::ResolvableKind;
+}
+
+impl ResolvableTypeExt for ResolvableType {
+    fn to_zypp_kind(&self) -> zypp_agama::ResolvableKind {
+        match self {
+            ResolvableType::Package => zypp_agama::ResolvableKind::Package,
+            ResolvableType::Product => zypp_agama::ResolvableKind::Product,
+            ResolvableType::Pattern => zypp_agama::ResolvableKind::Pattern,
+        }
+    }
+}
 
 pub enum SoftwareAction {
     Install(

@@ -723,8 +723,8 @@ mod tests {
     use url::Url;
 
     use crate::model::{
-        packages::ResolvableType,
         state::{Addon, RegistrationState, ResolvableSelection, SoftwareStateBuilder},
+        ResolvableType,
     };
 
     fn build_user_config(patterns: Option<PatternsConfig>) -> Config {
