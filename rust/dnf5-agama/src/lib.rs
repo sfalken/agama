@@ -72,6 +72,40 @@ impl Dnf5 {
             status_to_result(status, ())
         }
     }
+
+    /// Marks a package for installation, which is evaluated by [Self::resolve].
+    ///
+    /// * `spec`: package name or any other package spec.
+    /// * `skip_if_missing`: ignore the request if nothing matches the spec.
+    pub fn select(&self, spec: &str, skip_if_missing: bool) -> Dnf5Result<()> {
+        let c_spec = to_cstring(spec)?;
+        let mut status = Dnf5Status::default();
+        unsafe {
+            dnf5_agama_sys::dnf5_select(
+                self.ptr,
+                c_spec.as_ptr(),
+                skip_if_missing,
+                &mut status as *mut _,
+            );
+            status_to_result(status, ())
+        }
+    }
+
+    /// Runs the dependency solver. It fails if the solver finds any problem.
+    ///
+    /// * `only_required`: do not install the recommended packages.
+    pub fn resolve(&self, only_required: bool) -> Dnf5Result<()> {
+        let mut status = Dnf5Status::default();
+        unsafe {
+            dnf5_agama_sys::dnf5_resolve(self.ptr, only_required, &mut status as *mut _);
+            status_to_result(status, ())
+        }
+    }
+
+    /// Number of packages to install, as found by the last [Self::resolve].
+    pub fn packages_to_install(&self) -> u32 {
+        unsafe { dnf5_agama_sys::dnf5_packages_to_install(self.ptr) }
+    }
 }
 
 fn to_cstring(value: &str) -> Dnf5Result<CString> {
@@ -113,6 +147,51 @@ mod tests {
         dnf5.add_repo("fixture", &url, None, 99).unwrap();
         let result = dnf5.load_repos();
         assert!(result.is_ok(), "{:?}", result.err());
+    }
+
+    fn fixture_repo() -> (tempfile::TempDir, Dnf5) {
+        let root = tempfile::tempdir().unwrap();
+        let dnf5 = Dnf5::new(root.path().to_str().unwrap()).unwrap();
+        let url = format!("file://{}/fixtures/repo", env!("CARGO_MANIFEST_DIR"));
+        dnf5.add_repo("fixture", &url, None, 99).unwrap();
+        dnf5.load_repos().unwrap();
+        (root, dnf5)
+    }
+
+    #[test]
+    fn test_resolve_with_dependencies() {
+        let (_root, dnf5) = fixture_repo();
+        dnf5.select("agama-dnf5-test", false).unwrap();
+        let result = dnf5.resolve(false);
+        assert!(result.is_ok(), "{:?}", result.err());
+        // the package, its dependency and the recommended one
+        assert_eq!(dnf5.packages_to_install(), 3);
+    }
+
+    #[test]
+    fn test_resolve_only_required() {
+        let (_root, dnf5) = fixture_repo();
+        dnf5.select("agama-dnf5-test", false).unwrap();
+        let result = dnf5.resolve(true);
+        assert!(result.is_ok(), "{:?}", result.err());
+        assert_eq!(dnf5.packages_to_install(), 2);
+    }
+
+    #[test]
+    fn test_resolve_missing_package() {
+        let (_root, dnf5) = fixture_repo();
+        dnf5.select("does-not-exist", false).unwrap();
+        let error = dnf5.resolve(false).unwrap_err();
+        assert!(error.to_string().contains("does-not-exist"), "{error}");
+    }
+
+    #[test]
+    fn test_resolve_skipping_missing_package() {
+        let (_root, dnf5) = fixture_repo();
+        dnf5.select("does-not-exist", true).unwrap();
+        let result = dnf5.resolve(false);
+        assert!(result.is_ok(), "{:?}", result.err());
+        assert_eq!(dnf5.packages_to_install(), 0);
     }
 
     #[test]

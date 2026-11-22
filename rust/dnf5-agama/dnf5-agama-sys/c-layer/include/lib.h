@@ -1,6 +1,8 @@
 #ifndef DNF5_C_LIB_H_
 #define DNF5_C_LIB_H_
 
+#include <stdbool.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -61,6 +63,31 @@ void dnf5_add_repo(struct Dnf5 *dnf5, const char *id, const char *baseurl,
 /// @param dnf5 see \ref dnf5_new
 /// @param[out] status (will overwrite existing contents)
 void dnf5_load_repos(struct Dnf5 *dnf5, struct Dnf5Status *status) noexcept;
+
+/// Marks a package (or anything that a package spec can match, like a
+/// provide) for installation. The request is evaluated by \ref dnf5_resolve.
+/// It must be called after \ref dnf5_load_repos.
+/// @param dnf5 see \ref dnf5_new
+/// @param spec package name or any other package spec
+/// @param skip_if_missing if true, \ref dnf5_resolve ignores the request
+/// when nothing matches the spec
+/// @param[out] status (will overwrite existing contents)
+void dnf5_select(struct Dnf5 *dnf5, const char *spec, bool skip_if_missing,
+                 struct Dnf5Status *status) noexcept;
+
+/// Runs the dependency solver for the selected packages.
+/// @param dnf5 see \ref dnf5_new
+/// @param only_required if true, only required packages are installed
+/// (ignoring recommended packages)
+/// @param[out] status (will overwrite existing contents). It is a failure if
+/// the solver finds any problem, and the error contains its description.
+void dnf5_resolve(struct Dnf5 *dnf5, bool only_required,
+                  struct Dnf5Status *status) noexcept;
+
+/// Amount of packages to install, as found by the last \ref dnf5_resolve.
+/// @param dnf5 see \ref dnf5_new
+/// @return count of packages
+unsigned dnf5_packages_to_install(struct Dnf5 *dnf5) noexcept;
 
 #ifdef __cplusplus
 }

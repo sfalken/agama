@@ -4,12 +4,15 @@
 #include <cstring>
 #include <exception>
 #include <libdnf5/base/base.hpp>
+#include <libdnf5/base/goal.hpp>
 #include <memory>
 #include <string>
 #include <vector>
 
 struct Dnf5 {
   libdnf5::Base base;
+  std::unique_ptr<libdnf5::Goal> goal;
+  std::unique_ptr<libdnf5::base::Transaction> transaction;
 };
 
 static void status_ok(struct Dnf5Status *status) {
@@ -40,6 +43,7 @@ struct Dnf5 *dnf5_new(const char *root, struct Dnf5Status *status) noexcept {
     // installation
     base.enable_disable_plugins({"*"}, false);
     base.setup();
+    dnf5->goal = std::make_unique<libdnf5::Goal>(base);
     status_ok(status);
     return dnf5.release();
   } catch (const std::exception &e) {
@@ -87,5 +91,48 @@ void dnf5_load_repos(struct Dnf5 *dnf5, struct Dnf5Status *status) noexcept {
   } catch (const std::exception &e) {
     status_error(status, e.what());
   }
+}
+
+void dnf5_select(struct Dnf5 *dnf5, const char *spec, bool skip_if_missing,
+                 struct Dnf5Status *status) noexcept {
+  try {
+    libdnf5::GoalJobSettings settings;
+    if (skip_if_missing) {
+      settings.set_skip_unavailable(libdnf5::GoalSetting::SET_TRUE);
+    }
+    dnf5->goal->add_install(spec, settings);
+    status_ok(status);
+  } catch (const std::exception &e) {
+    status_error(status, e.what());
+  }
+}
+
+void dnf5_resolve(struct Dnf5 *dnf5, bool only_required,
+                  struct Dnf5Status *status) noexcept {
+  try {
+    dnf5->base.get_config().get_install_weak_deps_option().set(
+        libdnf5::Option::Priority::RUNTIME, !only_required);
+    dnf5->transaction = std::make_unique<libdnf5::base::Transaction>(
+        dnf5->goal->resolve());
+    if (dnf5->transaction->get_problems() == libdnf5::GoalProblem::NO_PROBLEM) {
+      status_ok(status);
+      return;
+    }
+
+    std::string problems;
+    for (const auto &log : dnf5->transaction->get_resolve_logs_as_strings()) {
+      problems += log + "\n";
+    }
+    status_error(status, problems.c_str());
+  } catch (const std::exception &e) {
+    status_error(status, e.what());
+  }
+}
+
+unsigned dnf5_packages_to_install(struct Dnf5 *dnf5) noexcept {
+  if (!dnf5->transaction) {
+    return 0;
+  }
+  return dnf5->transaction->get_transaction_packages_count();
 }
 }
