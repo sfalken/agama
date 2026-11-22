@@ -173,7 +173,6 @@ dependencies = [
  "url",
  "uuid",
  "zbus",
- "zypp-agama",
 ]
 
 [[package]]

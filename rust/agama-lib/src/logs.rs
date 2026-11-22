@@ -29,7 +29,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use tempfile::TempDir;
-use zypp_agama::SOLVER_TESTCASE_DIR;
+
+// Directory where the software service saves the solver test cases.
+const SOLVER_TESTCASE_DIR: &str = "/run/agama/testcase";
 
 const DEFAULT_COMMANDS: [(&str, &str); 4] = [
     // (<command to be executed>, <file name used for storing result of the command>)
