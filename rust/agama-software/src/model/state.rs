@@ -626,18 +626,6 @@ impl ResolvableSelection {
     }
 }
 
-impl From<ResolvableSelection> for zypp_agama::ResolvableSelected {
-    fn from(value: ResolvableSelection) -> Self {
-        match value {
-            ResolvableSelection::Selected => zypp_agama::ResolvableSelected::User,
-            ResolvableSelection::AutoSelected { skip_if_missing: _ } => {
-                zypp_agama::ResolvableSelected::Installation
-            }
-            ResolvableSelection::Removed => zypp_agama::ResolvableSelected::Not,
-        }
-    }
-}
-
 /// Software system options.
 #[derive(Clone, Default, Debug)]
 pub struct SoftwareOptions {
