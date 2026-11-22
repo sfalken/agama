@@ -20,12 +20,13 @@
 
 use crate::{
     backend::UnknownBackend,
-    dnf5_server, message,
+    dnf5_server::{self, Dnf5Server},
+    message,
     model::{
         software_selection::SoftwareSelection, state::SoftwareState, ModelAdapter, WriteIssues,
     },
     zypp_server::{self, SoftwareAction, ZyppServer},
-    Model, ResolvableType, SoftwareBackend,
+    Dnf5Model, Model, ResolvableType, SoftwareBackend,
 };
 use agama_l10n;
 use agama_security as security;
@@ -68,8 +69,6 @@ pub enum Error {
     Backend(#[source] Box<dyn std::error::Error + Send + Sync>),
     #[error(transparent)]
     UnknownBackend(#[from] UnknownBackend),
-    #[error("The {0:?} software backend is not available")]
-    BackendNotAvailable(SoftwareBackend),
     #[error("Software installation failed")]
     InstallationFailed,
 }
@@ -131,7 +130,8 @@ impl Starter {
 
     /// Use the given model.
     ///
-    /// By default, the software service relies on libzypp (through the zypp-agama crate).
+    /// By default, the software service relies on libzypp (through the zypp-agama crate),
+    /// unless the software backend is set to libdnf5 (see [SoftwareBackend]).
     /// However, it might be useful to replace it in some scenarios (e.g., when testing).
     ///
     /// * `model`: model to use. It must implement the [ModelAdapter] trait.
@@ -141,13 +141,14 @@ impl Starter {
     }
 
     const TARGET_DIR: &str = "/run/agama/zypp";
+    const DNF5_TARGET_DIR: &str = "/run/agama/dnf5";
     // FIXME: it should be defined in a single place and injected where needed.
     const INSTALL_DIR: &str = "/mnt";
 
     /// Starts the service and returns a handler to communicate with it.
     pub async fn start(self) -> Result<Handler<Service>, Error> {
         let kernel_cmdline = KernelCmdline::parse().unwrap_or_default();
-        let model = match self.model {
+        let model: Arc<Mutex<dyn ModelAdapter + Send + 'static>> = match self.model {
             Some(model) => model,
             None => match SoftwareBackend::detect(&kernel_cmdline)? {
                 SoftwareBackend::Zypp => {
@@ -161,7 +162,13 @@ impl Starter {
                         self.security.clone(),
                     )?))
                 }
-                backend => return Err(Error::BackendNotAvailable(backend)),
+                SoftwareBackend::Dnf5 => {
+                    let dnf5_sender = Dnf5Server::start(Self::DNF5_TARGET_DIR, Self::INSTALL_DIR);
+                    Arc::new(Mutex::new(Dnf5Model::new(
+                        dnf5_sender,
+                        self.progress.clone(),
+                    )))
+                }
             },
         };
 
