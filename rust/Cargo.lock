@@ -1784,6 +1784,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "dnf5-agama"
+version = "0.1.0"
+dependencies = [
+ "dnf5-agama-sys",
+ "tempfile",
+]
+
+[[package]]
+name = "dnf5-agama-sys"
+version = "0.1.0"
+dependencies = [
+ "bindgen 0.72.1",
+]
+
+[[package]]
 name = "document-features"
 version = "0.2.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"

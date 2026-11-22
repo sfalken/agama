@@ -25,6 +25,8 @@ members = [
     "agama-transfer",
     "agama-utils",
     "agama-users",
+    "dnf5-agama",
+    "dnf5-agama/dnf5-agama-sys",
 #   suse connect members below are build only if agama-software require it to avoid build on 32-bit arch
 #   "suseconnect-agama",
 #   "suseconnect-agama/suseconnect-agama-sys",

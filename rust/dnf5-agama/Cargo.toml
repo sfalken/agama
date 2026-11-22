@@ -1,0 +1,10 @@
+[package]
+name = "dnf5-agama"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+dnf5-agama-sys = { path = "./dnf5-agama-sys" }
+
+[dev-dependencies]
+tempfile = { workspace = true }
