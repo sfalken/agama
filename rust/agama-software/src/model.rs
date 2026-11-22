@@ -33,6 +33,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::{model::state::SoftwareState, service, zypp_server::SoftwareAction};
 
+pub mod dnf5;
 #[cfg(target_pointer_width = "64")]
 pub mod registration;
 // replace registration with mocked one on unsupported architectures
@@ -44,6 +45,7 @@ pub mod state;
 
 // Re-export from agama-utils for backwards compatibility
 pub use agama_utils::{Resolvable, ResolvableType};
+pub use dnf5::Dnf5Model;
 pub use registration::Registration;
 
 /// Issues found when applying the software configuration.

@@ -20,7 +20,7 @@
 
 use crate::{
     backend::UnknownBackend,
-    message,
+    dnf5_server, message,
     model::{
         software_selection::SoftwareSelection, state::SoftwareState, ModelAdapter, WriteIssues,
     },
@@ -82,6 +82,12 @@ impl From<tokio::sync::mpsc::error::SendError<SoftwareAction>> for Error {
 
 impl From<zypp_server::ZyppServerError> for Error {
     fn from(err: zypp_server::ZyppServerError) -> Self {
+        Self::Backend(Box::new(err))
+    }
+}
+
+impl From<dnf5_server::Dnf5ServerError> for Error {
+    fn from(err: dnf5_server::Dnf5ServerError) -> Self {
         Self::Backend(Box::new(err))
     }
 }

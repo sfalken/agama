@@ -43,7 +43,7 @@ pub use service::Service;
 
 mod model;
 pub use model::{
-    state, Model, ModelAdapter, Registration, Resolvable, ResolvableType, WriteIssues,
+    state, Dnf5Model, Model, ModelAdapter, Registration, Resolvable, ResolvableType, WriteIssues,
 };
 
 mod callbacks;

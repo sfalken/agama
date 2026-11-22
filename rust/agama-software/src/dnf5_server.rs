@@ -54,6 +54,8 @@ pub enum Dnf5ServerError {
     TargetCreationFailed(#[source] std::io::Error),
     #[error("There is no software state to install")]
     MissingState,
+    #[error("Failed to send the action to the libdnf5 thread")]
+    ActionSendFailed,
 }
 
 pub type Dnf5ServerResult<R> = Result<R, Dnf5ServerError>;
@@ -68,6 +70,7 @@ pub enum Dnf5Action {
         progress: Handler<progress::Service>,
         tx: oneshot::Sender<Dnf5ServerResult<bool>>,
     },
+    Finish(oneshot::Sender<Dnf5ServerResult<()>>),
 }
 
 /// Software service server.
@@ -130,6 +133,13 @@ impl Dnf5Server {
                 let result = self.install(&progress);
                 _ = progress.cast(progress::message::Finish::new(Scope::Software));
                 tx.send(result)
+                    .map_err(|_| Dnf5ServerError::ResponseChannelClosed)?;
+            }
+            Dnf5Action::Finish(tx) => {
+                // There is nothing to finish yet. Stop the server, the loop ends
+                // once the channel is closed.
+                self.receiver.close();
+                tx.send(Ok(()))
                     .map_err(|_| Dnf5ServerError::ResponseChannelClosed)?;
             }
         }
