@@ -392,6 +392,7 @@ dependencies = [
  "async-trait",
  "camino",
  "curl",
+ "dnf5-agama",
  "futures-util",
  "gettext-rs",
  "glob",

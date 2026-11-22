@@ -47,6 +47,7 @@ pub use model::{
 };
 
 mod callbacks;
+pub mod dnf5_server;
 pub mod message;
 pub mod probe;
 pub mod zypp_server;
