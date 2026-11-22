@@ -19,12 +19,13 @@
 // find current contact information at www.suse.com.
 
 use crate::{
+    backend::UnknownBackend,
     message,
     model::{
         software_selection::SoftwareSelection, state::SoftwareState, ModelAdapter, WriteIssues,
     },
     zypp_server::{self, SoftwareAction, ZyppServer},
-    Model, ResolvableType,
+    Model, ResolvableType, SoftwareBackend,
 };
 use agama_l10n;
 use agama_security as security;
@@ -65,6 +66,10 @@ pub enum Error {
     WrongProduct(String),
     #[error("Software backend error: {0}")]
     Backend(#[source] Box<dyn std::error::Error + Send + Sync>),
+    #[error(transparent)]
+    UnknownBackend(#[from] UnknownBackend),
+    #[error("The {0:?} software backend is not available")]
+    BackendNotAvailable(SoftwareBackend),
     #[error("Software installation failed")]
     InstallationFailed,
 }
@@ -138,17 +143,20 @@ impl Starter {
         let kernel_cmdline = KernelCmdline::parse().unwrap_or_default();
         let model = match self.model {
             Some(model) => model,
-            None => {
-                let zypp_sender =
-                    ZyppServer::start(Self::TARGET_DIR, Self::INSTALL_DIR, &kernel_cmdline)?;
-                Arc::new(Mutex::new(Model::new(
-                    zypp_sender,
-                    find_mandatory_repositories("/"),
-                    self.progress.clone(),
-                    self.questions.clone(),
-                    self.security.clone(),
-                )?))
-            }
+            None => match SoftwareBackend::detect(&kernel_cmdline)? {
+                SoftwareBackend::Zypp => {
+                    let zypp_sender =
+                        ZyppServer::start(Self::TARGET_DIR, Self::INSTALL_DIR, &kernel_cmdline)?;
+                    Arc::new(Mutex::new(Model::new(
+                        zypp_sender,
+                        find_mandatory_repositories("/"),
+                        self.progress.clone(),
+                        self.questions.clone(),
+                        self.security.clone(),
+                    )?))
+                }
+                backend => return Err(Error::BackendNotAvailable(backend)),
+            },
         };
 
         let state = Arc::new(RwLock::new(Default::default()));
