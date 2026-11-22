@@ -56,6 +56,8 @@ fn main() {
     );
     println!("cargo::rustc-link-lib=static=agama-dnf5");
     println!("cargo::rustc-link-lib=dylib=dnf5");
+    // used by the libdnf5 headers (e.g., to build exceptions)
+    println!("cargo::rustc-link-lib=dylib=fmt");
     // NOTE: install the matching library for your compiler version, for example
     // libstdc++6-devel-gcc13.rpm
     println!("cargo::rustc-link-lib=dylib=stdc++");

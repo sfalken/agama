@@ -30,4 +30,15 @@ unsafe extern "C" {
     pub fn dnf5_new(root: *const ::std::os::raw::c_char, status: *mut Dnf5Status) -> *mut Dnf5;
     #[doc = " Frees the dnf5 context."]
     pub fn dnf5_free(dnf5: *mut Dnf5);
+    #[doc = " Adds a repository. It must be called before \\ref dnf5_load_repos.\n @param dnf5 see \\ref dnf5_new\n @param id repository identifier\n @param baseurl URL of the repository\n @param gpgkey URL of the key used to check the signatures of the metadata\n and the packages. If NULL, the signatures are not checked.\n @param priority repository priority (lower value means higher priority)\n @param[out] status (will overwrite existing contents)"]
+    pub fn dnf5_add_repo(
+        dnf5: *mut Dnf5,
+        id: *const ::std::os::raw::c_char,
+        baseurl: *const ::std::os::raw::c_char,
+        gpgkey: *const ::std::os::raw::c_char,
+        priority: ::std::os::raw::c_int,
+        status: *mut Dnf5Status,
+    );
+    #[doc = " Downloads (if needed) the metadata of the added repositories and loads\n them, together with the installed packages of the target system.\n It can be called only once per context.\n @param dnf5 see \\ref dnf5_new\n @param[out] status (will overwrite existing contents)"]
+    pub fn dnf5_load_repos(dnf5: *mut Dnf5, status: *mut Dnf5Status);
 }
