@@ -29,12 +29,13 @@ use crate::{
 };
 use agama_utils::{
     actor::Handler,
-    api::{Issue, Scope},
+    api::{Issue, Progress, Scope},
     progress,
 };
 use camino::{Utf8Path, Utf8PathBuf};
-use dnf5_agama::{Dnf5, Dnf5Error};
+use dnf5_agama::{CommitCallbacks, Dnf5, Dnf5Error};
 use gettextrs::gettext;
+use std::collections::HashSet;
 use tokio::sync::{
     mpsc::{self, UnboundedSender},
     oneshot,
@@ -51,15 +52,21 @@ pub enum Dnf5ServerError {
     Dnf5(#[from] Dnf5Error),
     #[error("Target creation failed: {0}")]
     TargetCreationFailed(#[source] std::io::Error),
+    #[error("There is no software state to install")]
+    MissingState,
 }
 
 pub type Dnf5ServerResult<R> = Result<R, Dnf5ServerError>;
 
 pub enum Dnf5Action {
     Write {
-        state: SoftwareState,
+        state: Box<SoftwareState>,
         progress: Handler<progress::Service>,
         tx: oneshot::Sender<Dnf5ServerResult<WriteIssues>>,
+    },
+    Install {
+        progress: Handler<progress::Service>,
+        tx: oneshot::Sender<Dnf5ServerResult<bool>>,
     },
 }
 
@@ -67,6 +74,9 @@ pub enum Dnf5Action {
 pub struct Dnf5Server {
     receiver: mpsc::UnboundedReceiver<Dnf5Action>,
     root_dir: Utf8PathBuf,
+    install_dir: Utf8PathBuf,
+    /// State of the last write, to be replayed on the installation directory.
+    state: Option<SoftwareState>,
 }
 
 impl Dnf5Server {
@@ -76,11 +86,14 @@ impl Dnf5Server {
     ///
     /// * `root_dir`: directory used as the root while calculating the software
     ///   proposal. Its content is removed.
-    pub fn start<P: AsRef<Utf8Path>>(root_dir: P) -> UnboundedSender<Dnf5Action> {
+    /// * `install_dir`: directory of the target system.
+    pub fn start<P: AsRef<Utf8Path>>(root_dir: P, install_dir: P) -> UnboundedSender<Dnf5Action> {
         let (sender, receiver) = mpsc::unbounded_channel();
         let server = Self {
             receiver,
             root_dir: root_dir.as_ref().to_path_buf(),
+            install_dir: install_dir.as_ref().to_path_buf(),
+            state: None,
         };
 
         // drop the returned JoinHandle: the thread will be detached
@@ -107,8 +120,14 @@ impl Dnf5Server {
                 progress,
                 tx,
             } => {
-                let result = self.write(state, &progress);
+                let result = self.write(*state, &progress);
                 // just ignore issues with reporting progress
+                _ = progress.cast(progress::message::Finish::new(Scope::Software));
+                tx.send(result)
+                    .map_err(|_| Dnf5ServerError::ResponseChannelClosed)?;
+            }
+            Dnf5Action::Install { progress, tx } => {
+                let result = self.install(&progress);
                 _ = progress.cast(progress::message::Finish::new(Scope::Software));
                 tx.send(result)
                     .map_err(|_| Dnf5ServerError::ResponseChannelClosed)?;
@@ -117,10 +136,9 @@ impl Dnf5Server {
         Ok(())
     }
 
-    /// Applies the software state: adds the repositories, selects the
-    /// resolvables and runs the solver.
+    /// Applies the software state on the scratch root and runs the solver.
     fn write(
-        &self,
+        &mut self,
         state: SoftwareState,
         progress: &Handler<progress::Service>,
     ) -> Dnf5ServerResult<WriteIssues> {
@@ -136,7 +154,57 @@ impl Dnf5Server {
         ));
 
         let dnf5 = self.init_root()?;
+        Self::add_repositories(&dnf5, &state, &mut issues);
+        _ = progress.cast(progress::message::Next::new(Scope::Software));
 
+        if Self::load_repositories(&dnf5, &mut issues) {
+            _ = progress.cast(progress::message::Next::new(Scope::Software));
+            Self::select_and_resolve(&dnf5, &state, &mut issues);
+        }
+
+        self.state = Some(state);
+        Ok(issues)
+    }
+
+    /// Replays the last software state on the installation directory and
+    /// installs the packages.
+    ///
+    /// It returns whether the installation succeeded.
+    fn install(&self, progress: &Handler<progress::Service>) -> Dnf5ServerResult<bool> {
+        let state = self.state.as_ref().ok_or(Dnf5ServerError::MissingState)?;
+        let dnf5 = Dnf5::new(self.install_dir.as_str())?;
+
+        // The proposal was already reported, so the issues are just logged.
+        let mut issues = WriteIssues::default();
+        Self::add_repositories(&dnf5, state, &mut issues);
+        if Self::load_repositories(&dnf5, &mut issues) {
+            Self::select_and_resolve(&dnf5, state, &mut issues);
+        }
+        if !issues.software.is_empty() {
+            tracing::error!(
+                "Software issues found on installation: {:?}",
+                issues.software
+            );
+            return Ok(false);
+        }
+
+        // the packages need to be downloaded and installed
+        let steps = (dnf5.packages_to_install() * 2) as usize;
+        _ = progress.cast(progress::message::SetProgress::new(Progress::new(
+            Scope::Software,
+            steps,
+            gettext("Starting packages installation"),
+        )));
+
+        let mut callbacks = InstallProgress::new(progress.clone());
+        let result = dnf5.commit(&mut callbacks);
+        if let Err(error) = &result {
+            tracing::error!("libdnf5 commit failed: {error}");
+        }
+        Ok(result.is_ok())
+    }
+
+    fn add_repositories(dnf5: &Dnf5, state: &SoftwareState, issues: &mut WriteIssues) {
         for repo in state.repositories.iter().filter(|r| r.enabled) {
             let gpgkey = gpg_key(repo, &state.unsigned_repos);
             let result = dnf5.add_repo(&repo.alias, &repo.url, gpgkey.as_deref(), priority(repo));
@@ -147,17 +215,21 @@ impl Dnf5Server {
                     .push(Issue::new("addRepo", &message).with_details(&error.to_string()));
             }
         }
-        _ = progress.cast(progress::message::Next::new(Scope::Software));
+    }
 
+    /// Loads the repositories. It returns false if it was not possible.
+    fn load_repositories(dnf5: &Dnf5, issues: &mut WriteIssues) -> bool {
         if let Err(error) = dnf5.load_repos() {
             let message = gettext("Could not read the repositories");
             issues
                 .software
                 .push(Issue::new("loadSource", &message).with_details(&error.to_string()));
-            return Ok(issues);
+            return false;
         }
-        _ = progress.cast(progress::message::Next::new(Scope::Software));
+        true
+    }
 
+    fn select_and_resolve(dnf5: &Dnf5, state: &SoftwareState, issues: &mut WriteIssues) {
         for (name, r#type, selection) in &state.resolvables.to_vec() {
             let Some(spec) = package_spec(name, *r#type) else {
                 continue;
@@ -193,8 +265,6 @@ impl Dnf5Server {
                 .software
                 .push(Issue::new("conflict", &message).with_details(&error.to_string()));
         }
-
-        Ok(issues)
     }
 
     /// Creates a libdnf5 context on an empty root directory.
@@ -204,6 +274,43 @@ impl Dnf5Server {
         }
         std::fs::create_dir_all(&self.root_dir).map_err(Dnf5ServerError::TargetCreationFailed)?;
         Ok(Dnf5::new(self.root_dir.as_str())?)
+    }
+}
+
+/// Reports the progress of the installation.
+struct InstallProgress {
+    progress: Handler<progress::Service>,
+    downloaded: HashSet<String>,
+}
+
+impl InstallProgress {
+    fn new(progress: Handler<progress::Service>) -> Self {
+        Self {
+            progress,
+            downloaded: HashSet::new(),
+        }
+    }
+
+    fn next_step(&self, message: &str) {
+        // just ignore issues with reporting progress
+        _ = self.progress.cast(progress::message::NextWithStep::new(
+            Scope::Software,
+            message.to_string(),
+        ));
+    }
+}
+
+impl CommitCallbacks for InstallProgress {
+    fn download_progress(&mut self, description: &str, total: f64, downloaded: f64) {
+        // each download is reported as a step only once it finishes
+        if total > 0.0 && downloaded >= total && self.downloaded.insert(description.to_string()) {
+            self.next_step(&format!("Downloaded {description}"));
+        }
+    }
+
+    fn package_start(&mut self, name: &str) {
+        tracing::info!("Installing package {}", name);
+        self.next_step(&format!("Installing {name}"));
     }
 }
 
