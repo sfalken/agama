@@ -194,6 +194,13 @@ if [[ "$kiwi_profiles" == *SUSE_SLE_16* ]]; then
   echo 'https://installer-updates.suse.com/SUSE/Products/SLE-INSTALLER/$os_release_version_id/$arch/product/' > "$CONFIG_FALLBACK_FILE"
 fi
 
+# use libdnf5 instead of libzypp to install the software in the "dnf5" images
+if [[ "$kiwi_profiles" == *dnf5* ]]; then
+  echo "Configuring the libdnf5 software backend..."
+  mkdir -p /etc/agama.d
+  echo "dnf5" > /etc/agama.d/software-backend
+fi
+
 ### setup dracut for live system
 # keep in sync with ISO Volume ID set in the fix_bootconfig script
 profile=$(echo "$kiwi_profiles" | tr "_" "-")
