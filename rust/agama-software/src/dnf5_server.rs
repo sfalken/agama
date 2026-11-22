@@ -347,12 +347,13 @@ fn gpg_key(repo: &Repository, unsigned_repos: &[String]) -> Option<String> {
 
 /// Returns the package spec for a resolvable.
 ///
-/// The openSUSE patterns are available as packages. Products have no
-/// counterpart (the release package is selected as any other package).
+/// The openSUSE patterns are packages that provide `pattern() = <name>`, so the
+/// pattern is selected through that capability. Products have no counterpart
+/// (the release package is selected as any other package).
 fn package_spec(name: &str, r#type: ResolvableType) -> Option<String> {
     match r#type {
         ResolvableType::Package => Some(name.to_string()),
-        ResolvableType::Pattern => Some(format!("patterns-{}", name.replace('_', "-"))),
+        ResolvableType::Pattern => Some(format!("pattern() = {name}")),
         ResolvableType::Product => None,
     }
 }
@@ -400,7 +401,7 @@ mod tests {
         );
         assert_eq!(
             package_spec("microos_base", ResolvableType::Pattern),
-            Some("patterns-microos-base".to_string())
+            Some("pattern() = microos_base".to_string())
         );
         assert_eq!(package_spec("Kalpa", ResolvableType::Product), None);
     }
