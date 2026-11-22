@@ -3,6 +3,8 @@ use std::ffi::CString;
 use dnf5_agama_sys::Dnf5Status;
 use errors::Dnf5Result;
 
+pub mod callbacks;
+pub use callbacks::CommitCallbacks;
 pub mod errors;
 pub use errors::Dnf5Error;
 
@@ -106,6 +108,18 @@ impl Dnf5 {
     pub fn packages_to_install(&self) -> u32 {
         unsafe { dnf5_agama_sys::dnf5_packages_to_install(self.ptr) }
     }
+
+    /// Downloads the packages found by [Self::resolve] and installs them.
+    ///
+    /// * `callbacks`: object to follow the progress.
+    pub fn commit<C: CommitCallbacks>(&self, callbacks: &mut C) -> Dnf5Result<()> {
+        let c_callbacks = callbacks::to_c(callbacks);
+        let mut status = Dnf5Status::default();
+        unsafe {
+            dnf5_agama_sys::dnf5_commit(self.ptr, &c_callbacks as *const _, &mut status as *mut _);
+            status_to_result(status, ())
+        }
+    }
 }
 
 fn to_cstring(value: &str) -> Dnf5Result<CString> {
@@ -122,7 +136,7 @@ impl Drop for Dnf5 {
 
 #[cfg(test)]
 mod tests {
-    use super::Dnf5;
+    use super::{CommitCallbacks, Dnf5};
 
     #[test]
     fn test_new() {
@@ -192,6 +206,48 @@ mod tests {
         let result = dnf5.resolve(false);
         assert!(result.is_ok(), "{:?}", result.err());
         assert_eq!(dnf5.packages_to_install(), 0);
+    }
+
+    #[derive(Default)]
+    struct Recorder {
+        started: Vec<String>,
+        stopped: Vec<String>,
+    }
+
+    impl CommitCallbacks for Recorder {
+        fn package_start(&mut self, name: &str) {
+            self.started.push(name.to_string());
+        }
+
+        fn package_stop(&mut self, name: &str) {
+            self.stopped.push(name.to_string());
+        }
+    }
+
+    // rpm changes the root directory, which needs root privileges. Run it with:
+    // unshare -r cargo test -p dnf5-agama -- --ignored
+    #[test]
+    #[ignore = "needs root"]
+    fn test_commit() {
+        let (root, dnf5) = fixture_repo();
+        dnf5.select("agama-dnf5-test", false).unwrap();
+        dnf5.resolve(true).unwrap();
+
+        let mut recorder = Recorder::default();
+        let result = dnf5.commit(&mut recorder);
+        assert!(result.is_ok(), "{:?}", result.err());
+
+        let mut started = recorder.started.clone();
+        started.sort();
+        assert_eq!(started, vec!["agama-dnf5-test", "agama-dnf5-test-dep"]);
+        assert_eq!(recorder.stopped.len(), 2);
+        assert!(root.path().join("usr/lib/sysimage/rpm").exists());
+    }
+
+    #[test]
+    fn test_commit_without_resolving() {
+        let (_root, dnf5) = fixture_repo();
+        assert!(dnf5.commit(&mut Recorder::default()).is_err());
     }
 
     #[test]

@@ -1,7 +1,7 @@
 AR=ar
 CXX=g++
-CXXFLAGS=-Wall -I./include -std=c++20 -fPIE $(shell pkg-config --cflags libdnf5)
-DEPS = include/lib.h
+CXXFLAGS=-Wall -I./include -I./internal -std=c++20 -fPIE $(shell pkg-config --cflags libdnf5)
+DEPS = include/lib.h include/callbacks.h internal/callbacks.hxx
 OBJ = lib.o
 
 all: libagama-dnf5.a

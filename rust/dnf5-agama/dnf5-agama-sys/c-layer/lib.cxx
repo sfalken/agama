@@ -1,4 +1,5 @@
 #include "lib.h"
+#include "callbacks.hxx"
 
 #include <cstdlib>
 #include <cstring>
@@ -134,5 +135,38 @@ unsigned dnf5_packages_to_install(struct Dnf5 *dnf5) noexcept {
     return 0;
   }
   return dnf5->transaction->get_transaction_packages_count();
+}
+
+void dnf5_commit(struct Dnf5 *dnf5, const struct Dnf5CommitCallbacks *callbacks,
+                 struct Dnf5Status *status) noexcept {
+  try {
+    if (!dnf5->transaction) {
+      status_error(status, "There is no resolved transaction to commit");
+      return;
+    }
+
+    Dnf5CommitCallbacks no_callbacks = {};
+    auto &user_callbacks = callbacks ? *callbacks : no_callbacks;
+    dnf5->base.set_download_callbacks(
+        std::make_unique<DownloadCallbacks>(user_callbacks));
+    dnf5->transaction->set_callbacks(
+        std::make_unique<InstallCallbacks>(user_callbacks));
+
+    dnf5->transaction->download();
+    auto result = dnf5->transaction->run();
+    if (result == libdnf5::base::Transaction::TransactionRunResult::SUCCESS) {
+      status_ok(status);
+      return;
+    }
+
+    std::string message =
+        libdnf5::base::Transaction::transaction_result_to_string(result);
+    for (const auto &problem : dnf5->transaction->get_transaction_problems()) {
+      message += "\n" + problem;
+    }
+    status_error(status, message.c_str());
+  } catch (const std::exception &e) {
+    status_error(status, e.what());
+  }
 }
 }

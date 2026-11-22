@@ -1,6 +1,7 @@
 #ifndef DNF5_C_LIB_H_
 #define DNF5_C_LIB_H_
 
+#include "callbacks.h"
 #include <stdbool.h>
 
 #ifdef __cplusplus
@@ -88,6 +89,14 @@ void dnf5_resolve(struct Dnf5 *dnf5, bool only_required,
 /// @param dnf5 see \ref dnf5_new
 /// @return count of packages
 unsigned dnf5_packages_to_install(struct Dnf5 *dnf5) noexcept;
+
+/// Downloads the packages found by \ref dnf5_resolve and installs them into the
+/// root of the target system.
+/// @param dnf5 see \ref dnf5_new
+/// @param callbacks callbacks to follow the progress. It can be NULL.
+/// @param[out] status (will overwrite existing contents)
+void dnf5_commit(struct Dnf5 *dnf5, const struct Dnf5CommitCallbacks *callbacks,
+                 struct Dnf5Status *status) noexcept;
 
 #ifdef __cplusplus
 }

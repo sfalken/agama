@@ -3,6 +3,49 @@
 pub const __bool_true_false_are_defined: u32 = 1;
 pub const true_: u32 = 1;
 pub const false_: u32 = 0;
+#[doc = " Callbacks to follow the progress of \\ref dnf5_commit. Any callback can be\n NULL. The strings are owned by the caller of the callback and are valid\n only during the call."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct Dnf5CommitCallbacks {
+    #[doc = " Progress of a download.\n @param description what is being downloaded (e.g., a package name)\n @param total bytes to download\n @param downloaded bytes already downloaded"]
+    pub download_progress: ::std::option::Option<
+        unsafe extern "C" fn(
+            description: *const ::std::os::raw::c_char,
+            total: f64,
+            downloaded: f64,
+            user_data: *mut ::std::os::raw::c_void,
+        ),
+    >,
+    #[doc = " A package is going to be installed."]
+    pub package_start: ::std::option::Option<
+        unsafe extern "C" fn(
+            name: *const ::std::os::raw::c_char,
+            user_data: *mut ::std::os::raw::c_void,
+        ),
+    >,
+    #[doc = " A package was installed."]
+    pub package_stop: ::std::option::Option<
+        unsafe extern "C" fn(
+            name: *const ::std::os::raw::c_char,
+            user_data: *mut ::std::os::raw::c_void,
+        ),
+    >,
+    #[doc = " Passed as is to all the callbacks."]
+    pub user_data: *mut ::std::os::raw::c_void,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of Dnf5CommitCallbacks"][::std::mem::size_of::<Dnf5CommitCallbacks>() - 32usize];
+    ["Alignment of Dnf5CommitCallbacks"][::std::mem::align_of::<Dnf5CommitCallbacks>() - 8usize];
+    ["Offset of field: Dnf5CommitCallbacks::download_progress"]
+        [::std::mem::offset_of!(Dnf5CommitCallbacks, download_progress) - 0usize];
+    ["Offset of field: Dnf5CommitCallbacks::package_start"]
+        [::std::mem::offset_of!(Dnf5CommitCallbacks, package_start) - 8usize];
+    ["Offset of field: Dnf5CommitCallbacks::package_stop"]
+        [::std::mem::offset_of!(Dnf5CommitCallbacks, package_stop) - 16usize];
+    ["Offset of field: Dnf5CommitCallbacks::user_data"]
+        [::std::mem::offset_of!(Dnf5CommitCallbacks, user_data) - 24usize];
+};
 pub const Dnf5State_DNF5_SUCCEED: Dnf5State = 0;
 pub const Dnf5State_DNF5_FAILED: Dnf5State = 1;
 pub type Dnf5State = ::std::os::raw::c_uint;
@@ -55,4 +98,10 @@ unsafe extern "C" {
     pub fn dnf5_resolve(dnf5: *mut Dnf5, only_required: bool, status: *mut Dnf5Status);
     #[doc = " Amount of packages to install, as found by the last \\ref dnf5_resolve.\n @param dnf5 see \\ref dnf5_new\n @return count of packages"]
     pub fn dnf5_packages_to_install(dnf5: *mut Dnf5) -> ::std::os::raw::c_uint;
+    #[doc = " Downloads the packages found by \\ref dnf5_resolve and installs them into the\n root of the target system.\n @param dnf5 see \\ref dnf5_new\n @param callbacks callbacks to follow the progress. It can be NULL.\n @param[out] status (will overwrite existing contents)"]
+    pub fn dnf5_commit(
+        dnf5: *mut Dnf5,
+        callbacks: *const Dnf5CommitCallbacks,
+        status: *mut Dnf5Status,
+    );
 }
