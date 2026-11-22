@@ -51,10 +51,10 @@ pub enum Error {
     Event(#[from] broadcast::error::SendError<Event>),
     #[error(transparent)]
     Actor(#[from] actor::Error),
-    #[error("Failed to send message to libzypp thread: {0}")]
-    ZyppSender(#[from] Box<tokio::sync::mpsc::error::SendError<SoftwareAction>>),
-    #[error("Failed to receive result from libzypp thread: {0}")]
-    ZyppReceiver(#[from] tokio::sync::oneshot::error::RecvError),
+    #[error("Failed to send message to the software backend thread: {0}")]
+    BackendSender(#[from] Box<tokio::sync::mpsc::error::SendError<SoftwareAction>>),
+    #[error("Failed to receive result from the software backend thread: {0}")]
+    BackendReceiver(#[from] tokio::sync::oneshot::error::RecvError),
     #[error(transparent)]
     IO(#[from] std::io::Error),
     #[error("There is no proposal for software")]
@@ -63,23 +63,27 @@ pub enum Error {
     MissingProduct,
     #[error("There is no {0} product")]
     WrongProduct(String),
-    #[error(transparent)]
-    ZyppServerError(#[from] Box<zypp_server::ZyppServerError>),
-    #[error(transparent)]
-    ZyppError(#[from] zypp_agama::errors::ZyppError),
+    #[error("Software backend error: {0}")]
+    Backend(#[source] Box<dyn std::error::Error + Send + Sync>),
     #[error("Software installation failed")]
     InstallationFailed,
 }
 
 impl From<tokio::sync::mpsc::error::SendError<SoftwareAction>> for Error {
     fn from(err: tokio::sync::mpsc::error::SendError<SoftwareAction>) -> Self {
-        Self::ZyppSender(Box::new(err))
+        Self::BackendSender(Box::new(err))
     }
 }
 
 impl From<zypp_server::ZyppServerError> for Error {
     fn from(err: zypp_server::ZyppServerError) -> Self {
-        Self::ZyppServerError(Box::new(err))
+        Self::Backend(Box::new(err))
+    }
+}
+
+impl From<zypp_agama::errors::ZyppError> for Error {
+    fn from(err: zypp_agama::errors::ZyppError) -> Self {
+        Self::Backend(Box::new(err))
     }
 }
 
