@@ -33,6 +33,25 @@ impl Dnf5 {
         }
     }
 
+    /// Appends the libdnf5 log messages to a file.
+    ///
+    /// * `dir`: absolute path of the directory of the log file.
+    /// * `filename`: name of the log file.
+    pub fn log_to_file(&self, dir: &str, filename: &str) -> Dnf5Result<()> {
+        let c_dir = to_cstring(dir)?;
+        let c_filename = to_cstring(filename)?;
+        let mut status = Dnf5Status::default();
+        unsafe {
+            dnf5_agama_sys::dnf5_log_to_file(
+                self.ptr,
+                c_dir.as_ptr(),
+                c_filename.as_ptr(),
+                &mut status as *mut _,
+            );
+            status_to_result(status, ())
+        }
+    }
+
     /// Adds a repository. It must be called before loading the repositories.
     ///
     /// * `id`: repository identifier.
@@ -143,6 +162,23 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let dnf5 = Dnf5::new(root.path().to_str().unwrap());
         assert!(dnf5.is_ok(), "{:?}", dnf5.err());
+    }
+
+    #[test]
+    fn test_log_to_file() {
+        let root = tempfile::tempdir().unwrap();
+        let logs = tempfile::tempdir().unwrap();
+        let dnf5 = Dnf5::new(root.path().to_str().unwrap()).unwrap();
+        dnf5.log_to_file(logs.path().to_str().unwrap(), "test.log")
+            .unwrap();
+        let url = format!("file://{}/fixtures/repo", env!("CARGO_MANIFEST_DIR"));
+        dnf5.add_repo("fixture", &url, None, 99).unwrap();
+        dnf5.load_repos().unwrap();
+        dnf5.select("agama-dnf5-test", false).unwrap();
+        dnf5.resolve(false).unwrap();
+
+        let log = std::fs::read_to_string(logs.path().join("test.log")).unwrap();
+        assert!(!log.is_empty());
     }
 
     #[test]

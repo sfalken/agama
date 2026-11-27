@@ -142,6 +142,7 @@ impl Starter {
 
     const TARGET_DIR: &str = "/run/agama/zypp";
     const DNF5_TARGET_DIR: &str = "/run/agama/dnf5";
+    const DNF5_LOG_DIR: &str = "/var/log";
     // FIXME: it should be defined in a single place and injected where needed.
     const INSTALL_DIR: &str = "/mnt";
 
@@ -163,7 +164,11 @@ impl Starter {
                     )?))
                 }
                 SoftwareBackend::Dnf5 => {
-                    let dnf5_sender = Dnf5Server::start(Self::DNF5_TARGET_DIR, Self::INSTALL_DIR);
+                    let dnf5_sender = Dnf5Server::start(
+                        Self::DNF5_TARGET_DIR,
+                        Self::INSTALL_DIR,
+                        Self::DNF5_LOG_DIR,
+                    );
                     Arc::new(Mutex::new(Dnf5Model::new(
                         dnf5_sender,
                         self.progress.clone(),

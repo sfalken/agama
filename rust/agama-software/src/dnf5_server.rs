@@ -44,6 +44,9 @@ use tokio::sync::{
 /// Priority of the repositories that do not set it (the libdnf5 default).
 const DEFAULT_PRIORITY: i32 = 99;
 
+/// Name of the file with the libdnf5 log messages.
+const LOG_FILE: &str = "agama-dnf5.log";
+
 #[derive(thiserror::Error, Debug)]
 pub enum Dnf5ServerError {
     #[error("Response channel closed")]
@@ -78,6 +81,7 @@ pub struct Dnf5Server {
     receiver: mpsc::UnboundedReceiver<Dnf5Action>,
     root_dir: Utf8PathBuf,
     install_dir: Utf8PathBuf,
+    log_dir: Utf8PathBuf,
     /// State of the last write, to be replayed on the installation directory.
     state: Option<SoftwareState>,
 }
@@ -90,12 +94,18 @@ impl Dnf5Server {
     /// * `root_dir`: directory used as the root while calculating the software
     ///   proposal. Its content is removed.
     /// * `install_dir`: directory of the target system.
-    pub fn start<P: AsRef<Utf8Path>>(root_dir: P, install_dir: P) -> UnboundedSender<Dnf5Action> {
+    /// * `log_dir`: directory of the libdnf5 log file.
+    pub fn start<P: AsRef<Utf8Path>>(
+        root_dir: P,
+        install_dir: P,
+        log_dir: P,
+    ) -> UnboundedSender<Dnf5Action> {
         let (sender, receiver) = mpsc::unbounded_channel();
         let server = Self {
             receiver,
             root_dir: root_dir.as_ref().to_path_buf(),
             install_dir: install_dir.as_ref().to_path_buf(),
+            log_dir: log_dir.as_ref().to_path_buf(),
             state: None,
         };
 
@@ -182,7 +192,7 @@ impl Dnf5Server {
     /// It returns whether the installation succeeded.
     fn install(&self, progress: &Handler<progress::Service>) -> Dnf5ServerResult<bool> {
         let state = self.state.as_ref().ok_or(Dnf5ServerError::MissingState)?;
-        let dnf5 = Dnf5::new(self.install_dir.as_str())?;
+        let dnf5 = self.new_context(&self.install_dir)?;
 
         // The proposal was already reported, so the issues are just logged.
         let mut issues = WriteIssues::default();
@@ -283,7 +293,17 @@ impl Dnf5Server {
             _ = std::fs::remove_dir_all(&self.root_dir);
         }
         std::fs::create_dir_all(&self.root_dir).map_err(Dnf5ServerError::TargetCreationFailed)?;
-        Ok(Dnf5::new(self.root_dir.as_str())?)
+        self.new_context(&self.root_dir)
+    }
+
+    /// Creates a libdnf5 context for the given root directory.
+    fn new_context(&self, root: &Utf8Path) -> Dnf5ServerResult<Dnf5> {
+        let dnf5 = Dnf5::new(root.as_str())?;
+        // a missing log must not stop the installation
+        if let Err(error) = dnf5.log_to_file(self.log_dir.as_str(), LOG_FILE) {
+            tracing::warn!("Could not set up the libdnf5 log: {error}");
+        }
+        Ok(dnf5)
     }
 }
 

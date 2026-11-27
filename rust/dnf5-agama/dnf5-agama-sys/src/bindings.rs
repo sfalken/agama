@@ -76,6 +76,13 @@ unsafe extern "C" {
     pub fn dnf5_new(root: *const ::std::os::raw::c_char, status: *mut Dnf5Status) -> *mut Dnf5;
     #[doc = " Frees the dnf5 context."]
     pub fn dnf5_free(dnf5: *mut Dnf5);
+    #[doc = " Appends the libdnf5 log messages to a file. Without it, they are not\n written anywhere.\n @param dnf5 see \\ref dnf5_new\n @param logdir absolute path of the directory of the log file, in the host\n system. It is created if it does not exist.\n @param filename name of the log file\n @param[out] status (will overwrite existing contents)"]
+    pub fn dnf5_log_to_file(
+        dnf5: *mut Dnf5,
+        logdir: *const ::std::os::raw::c_char,
+        filename: *const ::std::os::raw::c_char,
+        status: *mut Dnf5Status,
+    );
     #[doc = " Adds a repository. It must be called before \\ref dnf5_load_repos.\n @param dnf5 see \\ref dnf5_new\n @param id repository identifier\n @param baseurl URL of the repository\n @param gpgkey URL of the key used to check the signatures of the metadata\n and the packages. If NULL, the signatures are not checked.\n @param priority repository priority (lower value means higher priority)\n @param[out] status (will overwrite existing contents)"]
     pub fn dnf5_add_repo(
         dnf5: *mut Dnf5,

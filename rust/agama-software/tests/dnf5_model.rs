@@ -39,7 +39,7 @@ impl TestModel {
         let base = Utf8PathBuf::from_path_buf(dir.path().to_path_buf()).unwrap();
         let install_dir = base.join("mnt");
         std::fs::create_dir(&install_dir).unwrap();
-        let sender = Dnf5Server::start(&base.join("dnf5"), &install_dir);
+        let sender = Dnf5Server::start(&base.join("dnf5"), &install_dir, &base.join("log"));
 
         let (events, _event_rx) = broadcast::channel::<Event>(100);
         let progress = progress::service::Starter::new(events.clone()).start();

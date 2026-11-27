@@ -6,6 +6,7 @@
 #include <exception>
 #include <libdnf5/base/base.hpp>
 #include <libdnf5/base/goal.hpp>
+#include <libdnf5/logger/factory.hpp>
 #include <memory>
 #include <string>
 #include <vector>
@@ -54,6 +55,20 @@ struct Dnf5 *dnf5_new(const char *root, struct Dnf5Status *status) noexcept {
 }
 
 void dnf5_free(struct Dnf5 *dnf5) noexcept { delete dnf5; }
+
+void dnf5_log_to_file(struct Dnf5 *dnf5, const char *logdir,
+                      const char *filename,
+                      struct Dnf5Status *status) noexcept {
+  try {
+    auto &base = dnf5->base;
+    base.get_config().get_logdir_option().set(
+        libdnf5::Option::Priority::RUNTIME, logdir);
+    base.get_logger()->add_logger(libdnf5::create_file_logger(base, filename));
+    status_ok(status);
+  } catch (const std::exception &e) {
+    status_error(status, e.what());
+  }
+}
 
 void dnf5_add_repo(struct Dnf5 *dnf5, const char *id, const char *baseurl,
                    const char *gpgkey, int priority,

@@ -46,6 +46,16 @@ struct Dnf5 *dnf5_new(const char *root, struct Dnf5Status *status) noexcept;
 /// Frees the dnf5 context.
 void dnf5_free(struct Dnf5 *dnf5) noexcept;
 
+/// Appends the libdnf5 log messages to a file. Without it, they are not
+/// written anywhere.
+/// @param dnf5 see \ref dnf5_new
+/// @param logdir absolute path of the directory of the log file, in the host
+/// system. It is created if it does not exist.
+/// @param filename name of the log file
+/// @param[out] status (will overwrite existing contents)
+void dnf5_log_to_file(struct Dnf5 *dnf5, const char *logdir,
+                      const char *filename, struct Dnf5Status *status) noexcept;
+
 /// Adds a repository. It must be called before \ref dnf5_load_repos.
 /// @param dnf5 see \ref dnf5_new
 /// @param id repository identifier
