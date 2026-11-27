@@ -136,6 +136,7 @@ $SUDO $ZYPPER install \
   clang-devel \
   gzip \
   jsonnet \
+  libdnf5-devel \
   libzypp-devel \
   lshw \
   NetworkManager \

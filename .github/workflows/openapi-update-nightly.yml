@@ -40,6 +40,7 @@ jobs:
           glibc-locale
           golang-github-google-jsonnet
           jq
+          libdnf5-devel
           libopenssl-3-devel
           libsuseconnect
           libzypp-devel
