@@ -41,7 +41,7 @@ const DEFAULT_COMMANDS: [(&str, &str); 4] = [
     ("rpm -qa", "rpm-qa"),
 ];
 
-const DEFAULT_PATHS: [&str; 18] = [
+const DEFAULT_PATHS: [&str; 19] = [
     // logs
     "/var/log/build",
     "/var/log/YaST2",
@@ -54,6 +54,7 @@ const DEFAULT_PATHS: [&str; 18] = [
     "/var/log/boot.msg",
     "/var/log/udev.log",
     "/var/log/zypp/history",
+    "/var/log/agama-dnf5.log",
     SOLVER_TESTCASE_DIR,
     "/run/agama/dbus.log",
     "/run/agama/inst-scripts",
