@@ -7,6 +7,8 @@ icon: Kalpa.svg
 software:
   # Kalpa never installs recommended packages, by design
   only_required: true
+  # /etc as a subvolume of its own, as the transactional updates need it
+  txnupd_rootfs_setup: true
   installation_repositories:
     - url: https://download.opensuse.org/tumbleweed/repo/oss/
       archs: x86_64

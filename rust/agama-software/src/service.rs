@@ -78,6 +78,8 @@ pub enum Error {
     InstallationFailed,
     #[error(transparent)]
     Chroot(#[from] ChrootError),
+    #[error("The product requires txnupd-rootfs-setup, but the target does not include it")]
+    MissingRootfsSetup,
     #[error("Failed to set up the root file system ({status}): {stderr}")]
     RootfsSetup { status: ExitStatus, stderr: String },
 }

@@ -50,6 +50,8 @@ pub struct Dnf5Model {
     progress: Handler<progress::Service>,
     /// Directory of the target system.
     install_dir: Utf8PathBuf,
+    /// Whether the product asks to set up the root file system.
+    rootfs_setup: bool,
 }
 
 impl Dnf5Model {
@@ -62,6 +64,7 @@ impl Dnf5Model {
             sender,
             progress,
             install_dir: install_dir.as_ref().to_path_buf(),
+            rootfs_setup: false,
         }
     }
 
@@ -75,7 +78,9 @@ impl Dnf5Model {
 
 #[async_trait]
 impl ModelAdapter for Dnf5Model {
-    fn set_product(&mut self, _product_spec: ProductSpec) {}
+    fn set_product(&mut self, product_spec: ProductSpec) {
+        self.rootfs_setup = product_spec.software.txnupd_rootfs_setup;
+    }
 
     // The offline media and the Driver Update Disks are not supported yet.
     fn predefined_repositories(&self) -> Vec<Repository> {
@@ -123,9 +128,11 @@ impl ModelAdapter for Dnf5Model {
 
     // It does not use the server, which stops on finish.
     async fn setup_target(&self) -> Result<(), service::Error> {
-        let Some(tool) = find_rootfs_setup(&self.install_dir) else {
-            tracing::info!("txnupd-rootfs is not installed, not setting up the root file system");
+        if !self.rootfs_setup {
             return Ok(());
+        }
+        let Some(tool) = find_rootfs_setup(&self.install_dir) else {
+            return Err(service::Error::MissingRootfsSetup);
         };
 
         // the tool can only set up GRUB when it runs within the target

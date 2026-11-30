@@ -20,10 +20,26 @@
 
 use agama_software::dnf5_server::Dnf5Server;
 use agama_software::state::{Repository, ResolvableSelection, SoftwareState};
-use agama_software::{Dnf5Model, ModelAdapter, Resolvable, ResolvableType};
-use agama_utils::{actor::Handler, api::event::Event, issue, progress};
+use agama_software::{service, Dnf5Model, ModelAdapter, Resolvable, ResolvableType};
+use agama_utils::{
+    actor::Handler,
+    api::event::Event,
+    issue,
+    products::{ProductSpec, ProductTemplate},
+    progress,
+};
 use camino::Utf8PathBuf;
 use tokio::sync::broadcast;
+
+/// Returns a product which does not ask to set up the root file system.
+fn product() -> ProductSpec {
+    let path = Utf8PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../test/share/products.d/tumbleweed.yaml");
+    ProductTemplate::load_from(path)
+        .unwrap()
+        .to_product_spec(None)
+        .unwrap()
+}
 
 struct TestModel {
     // keeps the directories alive
@@ -74,6 +90,13 @@ impl TestModel {
         state
     }
 
+    /// Adds a (broken) txnupd-rootfs-setup to the target.
+    fn add_rootfs_setup(&self) {
+        let bin_dir = self.install_dir.join("usr/bin");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        std::fs::write(bin_dir.join("txnupd-rootfs-setup"), "").unwrap();
+    }
+
     async fn write(&mut self) {
         let issues = self
             .model
@@ -99,15 +122,28 @@ async fn test_write_and_finish() {
 
 #[tokio::test]
 async fn test_setup_target() {
-    let model = TestModel::start().await;
-    // there is nothing to do without the tool
-    assert!(model.model.setup_target().await.is_ok());
+    let mut model = TestModel::start().await;
+    let mut product = product();
+    product.software.txnupd_rootfs_setup = true;
+    model.model.set_product(product);
+    // the product requires the tool
+    assert!(matches!(
+        model.model.setup_target().await,
+        Err(service::Error::MissingRootfsSetup)
+    ));
 
     // the tool cannot run on this incomplete target
-    let bin_dir = model.install_dir.join("usr/bin");
-    std::fs::create_dir_all(&bin_dir).unwrap();
-    std::fs::write(bin_dir.join("txnupd-rootfs-setup"), "").unwrap();
+    model.add_rootfs_setup();
     assert!(model.model.setup_target().await.is_err());
+}
+
+#[tokio::test]
+async fn test_setup_target_not_requested() {
+    let mut model = TestModel::start().await;
+    model.model.set_product(product());
+    // the tool is not run, even if the target includes it
+    model.add_rootfs_setup();
+    assert!(model.model.setup_target().await.is_ok());
 }
 
 // rpm changes the root directory, which needs root privileges. Run it with:

@@ -479,6 +479,11 @@ pub struct SoftwareSpec {
     #[serde(default)]
     #[merge(strategy = merge::bool::overwrite_false)]
     pub only_required: bool,
+    /// Prepare the root file system for transactional updates, running
+    /// txnupd-rootfs-setup in the target. Only the libdnf5 backend supports it.
+    #[serde(default)]
+    #[merge(strategy = merge::bool::overwrite_false)]
+    pub txnupd_rootfs_setup: bool,
 }
 
 impl SoftwareSpec {
