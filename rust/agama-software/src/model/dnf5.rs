@@ -26,12 +26,21 @@ use crate::{
 use agama_utils::{
     actor::Handler,
     api::software::{Repository, SoftwareProposal, SystemInfo},
+    command::ChrootCommand,
     products::ProductSpec,
     progress,
 };
 use async_trait::async_trait;
+use camino::{Utf8Path, Utf8PathBuf};
 use std::collections::HashMap;
 use tokio::sync::{mpsc, oneshot};
+
+/// Places of the tool, from txnupd-rootfs, which prepares the root file system
+/// for transactional updates.
+const ROOTFS_SETUP_PATHS: [&str; 2] = [
+    "/usr/sbin/txnupd-rootfs-setup",
+    "/usr/bin/txnupd-rootfs-setup",
+];
 
 /// [ModelAdapter] implementation for libdnf5 systems.
 ///
@@ -39,14 +48,21 @@ use tokio::sync::{mpsc, oneshot};
 pub struct Dnf5Model {
     sender: mpsc::UnboundedSender<Dnf5Action>,
     progress: Handler<progress::Service>,
+    /// Directory of the target system.
+    install_dir: Utf8PathBuf,
 }
 
 impl Dnf5Model {
-    pub fn new(
+    pub fn new<P: AsRef<Utf8Path>>(
         sender: mpsc::UnboundedSender<Dnf5Action>,
         progress: Handler<progress::Service>,
+        install_dir: P,
     ) -> Self {
-        Self { sender, progress }
+        Self {
+            sender,
+            progress,
+            install_dir: install_dir.as_ref().to_path_buf(),
+        }
     }
 
     fn send(&self, action: Dnf5Action) -> Result<(), service::Error> {
@@ -105,6 +121,31 @@ impl ModelAdapter for Dnf5Model {
         Ok(rx.await??)
     }
 
+    // It does not use the server, which stops on finish.
+    async fn setup_target(&self) -> Result<(), service::Error> {
+        let Some(tool) = find_rootfs_setup(&self.install_dir) else {
+            tracing::info!("txnupd-rootfs is not installed, not setting up the root file system");
+            return Ok(());
+        };
+
+        // the tool can only set up GRUB when it runs within the target
+        let mut command = ChrootCommand::new(&self.install_dir)?.cmd(tool);
+        let output = command.output().await?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        tracing::info!("{tool} output: {}", stdout.trim());
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        if !stderr.is_empty() {
+            tracing::warn!("{tool} errors: {stderr}");
+        }
+        if !output.status.success() {
+            return Err(service::Error::RootfsSetup {
+                status: output.status,
+                stderr,
+            });
+        }
+        Ok(())
+    }
+
     async fn install(&self) -> Result<bool, service::Error> {
         let (tx, rx) = oneshot::channel();
         self.send(Dnf5Action::Install {
@@ -112,5 +153,32 @@ impl ModelAdapter for Dnf5Model {
             tx,
         })?;
         Ok(rx.await??)
+    }
+}
+
+/// Returns the path of the tool within the given root, if it is installed.
+fn find_rootfs_setup(root: &Utf8Path) -> Option<&'static str> {
+    ROOTFS_SETUP_PATHS
+        .into_iter()
+        .find(|path| root.join(path.trim_start_matches('/')).exists())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::find_rootfs_setup;
+    use camino::Utf8Path;
+
+    #[test]
+    fn test_find_rootfs_setup() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = Utf8Path::from_path(dir.path()).unwrap();
+        assert_eq!(find_rootfs_setup(root), None);
+
+        std::fs::create_dir_all(root.join("usr/bin")).unwrap();
+        std::fs::write(root.join("usr/bin/txnupd-rootfs-setup"), "").unwrap();
+        assert_eq!(
+            find_rootfs_setup(root),
+            Some("/usr/bin/txnupd-rootfs-setup")
+        );
     }
 }

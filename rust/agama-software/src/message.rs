@@ -60,6 +60,13 @@ define_message!(Install -> ());
 define_message!(Probe -> ());
 define_message!(Finish -> ());
 
+/// Prepares the target system once its configuration is complete.
+pub struct SetupTarget;
+
+impl Message for SetupTarget {
+    type Reply = ();
+}
+
 // Sets a resolvables list
 define_message!(SetResolvables { id: String, resolvables: Vec<Resolvable> } -> ());
 define_message!(SetLocale { locale: String } -> ());

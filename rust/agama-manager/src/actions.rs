@@ -222,6 +222,11 @@ impl InstallAction {
                         .call(agama_access::message::Finish)
                         .await
                         .map_err(TaskError::from_error)?;
+                    // it needs the target to be configured, but still writable
+                    software
+                        .call(software::message::SetupTarget)
+                        .await
+                        .map_err(TaskError::from_error)?;
 
                     // call files as last finish so all configs are in place,
                     // but before unmount of /mnt/run which is important for chrooted scripts (bsc#1257791)

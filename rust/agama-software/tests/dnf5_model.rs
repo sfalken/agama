@@ -28,6 +28,7 @@ use tokio::sync::broadcast;
 struct TestModel {
     // keeps the directories alive
     _dir: tempfile::TempDir,
+    install_dir: Utf8PathBuf,
     model: Dnf5Model,
     l10n: Handler<agama_l10n::Service>,
     progress: Handler<progress::Service>,
@@ -46,8 +47,9 @@ impl TestModel {
         let issues = issue::Service::starter(events.clone()).start();
         let l10n = agama_l10n::test_utils::start_service(events, issues).await;
         Self {
+            model: Dnf5Model::new(sender, progress.clone(), &install_dir),
+            install_dir,
             _dir: dir,
-            model: Dnf5Model::new(sender, progress.clone()),
             l10n,
             progress,
         }
@@ -93,6 +95,19 @@ async fn test_write_and_finish() {
     assert!(model.model.finish().await.is_ok());
     // the server is stopped after finishing
     assert!(model.model.finish().await.is_err());
+}
+
+#[tokio::test]
+async fn test_setup_target() {
+    let model = TestModel::start().await;
+    // there is nothing to do without the tool
+    assert!(model.model.setup_target().await.is_ok());
+
+    // the tool cannot run on this incomplete target
+    let bin_dir = model.install_dir.join("usr/bin");
+    std::fs::create_dir_all(&bin_dir).unwrap();
+    std::fs::write(bin_dir.join("txnupd-rootfs-setup"), "").unwrap();
+    assert!(model.model.setup_target().await.is_err());
 }
 
 // rpm changes the root directory, which needs root privileges. Run it with:

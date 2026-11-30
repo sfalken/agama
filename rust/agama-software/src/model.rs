@@ -82,6 +82,11 @@ pub trait ModelAdapter: Send + Sync + 'static {
     /// Finalizes system like disabling local repositories
     async fn finish(&self) -> Result<(), service::Error>;
 
+    /// Prepares the target system, after the rest of the configuration.
+    async fn setup_target(&self) -> Result<(), service::Error> {
+        Ok(())
+    }
+
     fn set_product(&mut self, product_spec: ProductSpec);
 
     /// Applies the configuration to the system.

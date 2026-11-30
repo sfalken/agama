@@ -37,13 +37,18 @@ use agama_utils::{
         software::{Config, Proposal, Repository, SystemInfo},
         Issue, Scope,
     },
+    command::ChrootError,
     issue,
     kernel_cmdline::KernelCmdline,
     products::ProductSpec,
     progress, question,
 };
 use gettextrs::gettext;
-use std::{path::PathBuf, process::Command, sync::Arc};
+use std::{
+    path::PathBuf,
+    process::{Command, ExitStatus},
+    sync::Arc,
+};
 use tokio::sync::{broadcast, Mutex, MutexGuard, RwLock};
 use url::Url;
 
@@ -71,6 +76,10 @@ pub enum Error {
     UnknownBackend(#[from] UnknownBackend),
     #[error("Software installation failed")]
     InstallationFailed,
+    #[error(transparent)]
+    Chroot(#[from] ChrootError),
+    #[error("Failed to set up the root file system ({status}): {stderr}")]
+    RootfsSetup { status: ExitStatus, stderr: String },
 }
 
 impl From<tokio::sync::mpsc::error::SendError<SoftwareAction>> for Error {
@@ -172,6 +181,7 @@ impl Starter {
                     Arc::new(Mutex::new(Dnf5Model::new(
                         dnf5_sender,
                         self.progress.clone(),
+                        Self::INSTALL_DIR,
                     )))
                 }
             },
@@ -486,6 +496,13 @@ impl MessageHandler<message::Install> for Service {
 impl MessageHandler<message::Finish> for Service {
     async fn handle(&mut self, _message: message::Finish) -> Result<(), Error> {
         self.model.lock().await.finish().await?;
+        Ok(())
+    }
+}
+
+impl MessageHandler<message::SetupTarget> for Service {
+    async fn handle(&mut self, _message: message::SetupTarget) -> Result<(), Error> {
+        self.model.lock().await.setup_target().await?;
         Ok(())
     }
 }
