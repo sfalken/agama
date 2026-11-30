@@ -475,6 +475,10 @@ pub struct SoftwareSpec {
     #[serde(default)]
     #[merge(strategy = merge::option::overwrite_none)]
     pub kernel: Option<String>,
+    /// Never install recommended packages. The user cannot disable it.
+    #[serde(default)]
+    #[merge(strategy = merge::bool::overwrite_false)]
+    pub only_required: bool,
 }
 
 impl SoftwareSpec {

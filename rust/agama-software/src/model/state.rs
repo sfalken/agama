@@ -174,7 +174,29 @@ impl<'a> SoftwareStateBuilder<'a> {
             self.add_selection(&mut state, selection);
         }
 
+        self.enforce_product_options(&mut state);
+
         state
+    }
+
+    /// Applies the options that the product does not allow to override.
+    fn enforce_product_options(&self, state: &mut SoftwareState) {
+        if !self.product.software.only_required {
+            return;
+        }
+
+        let user_value = self
+            .config
+            .and_then(|c| c.software.as_ref())
+            .and_then(|s| s.only_required);
+        if user_value == Some(false) {
+            tracing::warn!(
+                "Ignoring 'onlyRequired: false', {} installs only required packages",
+                self.product.id
+            );
+        }
+
+        state.options.only_required = true;
     }
 
     /// Adds the elements from the user configuration.
@@ -1453,6 +1475,55 @@ mod tests {
             .await;
 
         assert_eq!(state.repositories.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn test_only_required_from_user_config() {
+        let product = build_product_spec("tumbleweed", None);
+        let config = Config {
+            software: Some(SoftwareConfig {
+                only_required: Some(true),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let state = SoftwareStateBuilder::for_product(&product)
+            .with_config(&config)
+            .build()
+            .await;
+
+        assert!(state.options.only_required);
+    }
+
+    #[tokio::test]
+    async fn test_only_required_from_product() {
+        let mut product = build_product_spec("tumbleweed", None);
+        product.software.only_required = true;
+
+        let state = SoftwareStateBuilder::for_product(&product).build().await;
+
+        assert!(state.options.only_required);
+    }
+
+    #[tokio::test]
+    async fn test_only_required_from_product_cannot_be_disabled() {
+        let mut product = build_product_spec("tumbleweed", None);
+        product.software.only_required = true;
+        let config = Config {
+            software: Some(SoftwareConfig {
+                only_required: Some(false),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let state = SoftwareStateBuilder::for_product(&product)
+            .with_config(&config)
+            .build()
+            .await;
+
+        assert!(state.options.only_required);
     }
 
     #[test]
