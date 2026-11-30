@@ -6,6 +6,9 @@ case "$2" in
   "install")
     mkdir -p "$1/$8"
     ;;
+  */txnupd-rootfs-setup)
+    . "$1$2"
+    ;;
   *.sh)
     . "$2"
     ;;

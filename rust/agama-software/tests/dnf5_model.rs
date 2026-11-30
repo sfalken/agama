@@ -90,11 +90,11 @@ impl TestModel {
         state
     }
 
-    /// Adds a (broken) txnupd-rootfs-setup to the target.
-    fn add_rootfs_setup(&self) {
+    /// Adds a fake txnupd-rootfs-setup to the target.
+    fn add_rootfs_setup(&self, script: &str) {
         let bin_dir = self.install_dir.join("usr/bin");
         std::fs::create_dir_all(&bin_dir).unwrap();
-        std::fs::write(bin_dir.join("txnupd-rootfs-setup"), "").unwrap();
+        std::fs::write(bin_dir.join("txnupd-rootfs-setup"), script).unwrap();
     }
 
     async fn write(&mut self) {
@@ -132,9 +132,19 @@ async fn test_setup_target() {
         Err(service::Error::MissingRootfsSetup)
     ));
 
-    // the tool cannot run on this incomplete target
-    model.add_rootfs_setup();
-    assert!(model.model.setup_target().await.is_err());
+    // the real chroot needs root privileges, so use the fake one
+    let bin_dir = Utf8PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../share/bin");
+    let path = std::env::var("PATH").unwrap();
+    std::env::set_var("PATH", format!("{bin_dir}:{path}"));
+
+    model.add_rootfs_setup("exit 0");
+    assert!(model.model.setup_target().await.is_ok());
+
+    model.add_rootfs_setup("exit 1");
+    assert!(matches!(
+        model.model.setup_target().await,
+        Err(service::Error::RootfsSetup { .. })
+    ));
 }
 
 #[tokio::test]
@@ -142,7 +152,7 @@ async fn test_setup_target_not_requested() {
     let mut model = TestModel::start().await;
     model.model.set_product(product());
     // the tool is not run, even if the target includes it
-    model.add_rootfs_setup();
+    model.add_rootfs_setup("exit 1");
     assert!(model.model.setup_target().await.is_ok());
 }
 
