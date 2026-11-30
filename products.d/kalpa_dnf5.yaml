@@ -56,8 +56,6 @@ software:
     - zstd
     - shadow
     - squashfs
-    - systemd-network
-    - systemd-resolved
     - NetworkManager
     - kexec-tools
     - snapper
