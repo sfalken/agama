@@ -71,6 +71,10 @@ software:
     # package manager and the transactional update stack
     - dnf5
     - libdnf-repo-config-zypp
+    # the repositories of the installed system
+    - kalpa-repos
+    # TODO: remove once everything is in Tumbleweed
+    - kalpa-repos-testing
     - tukit
     - dracut-transactional-update
     - txnupd-rootfs
