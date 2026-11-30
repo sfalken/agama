@@ -5,6 +5,8 @@ description: "A rolling release immutable product, leveraging a Read-Only base, 
   it includes the base system only, without a desktop."
 icon: Kalpa.svg
 software:
+  # Kalpa never installs recommended packages, by design
+  only_required: true
   installation_repositories:
     - url: https://download.opensuse.org/tumbleweed/repo/oss/
       archs: x86_64
@@ -25,7 +27,7 @@ software:
   mandatory_packages:
     - patterns-base-minimal_base
     - Kalpa-release
-    - systemd-presets-branding-MicroOS
+    - systemd-presets-branding-Kalpa
     - btrfsprogs
     - btrfsmaintenance
     - chrony
@@ -59,6 +61,13 @@ software:
     - NetworkManager
     - kexec-tools
     - snapper
+    # only recommended by other packages, so they must be listed
+    - bash-completion
+    - ca-certificates
+    - ca-certificates-mozilla
+    - policycoreutils-python-utils
+    - polkit-default-privs
+    - udisks2
     # package manager and the transactional update stack
     - dnf5
     - libdnf-repo-config-zypp
