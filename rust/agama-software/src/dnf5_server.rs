@@ -47,6 +47,9 @@ const DEFAULT_PRIORITY: i32 = 99;
 /// Name of the file with the libdnf5 log messages.
 const LOG_FILE: &str = "agama-dnf5.log";
 
+/// libdnf5 configuration written to the target system.
+const CONFIG_FILE: &str = "etc/dnf/libdnf5.conf.d/50-installer.conf";
+
 #[derive(thiserror::Error, Debug)]
 pub enum Dnf5ServerError {
     #[error("Response channel closed")]
@@ -55,6 +58,8 @@ pub enum Dnf5ServerError {
     Dnf5(#[from] Dnf5Error),
     #[error("Target creation failed: {0}")]
     TargetCreationFailed(#[source] std::io::Error),
+    #[error("Could not write the libdnf5 configuration: {0}")]
+    ConfigWriteFailed(#[source] std::io::Error),
     #[error("There is no software state to install")]
     MissingState,
     #[error("Failed to send the action to the libdnf5 thread")]
@@ -146,10 +151,10 @@ impl Dnf5Server {
                     .map_err(|_| Dnf5ServerError::ResponseChannelClosed)?;
             }
             Dnf5Action::Finish(tx) => {
-                // There is nothing to finish yet. Stop the server, the loop ends
-                // once the channel is closed.
+                let result = self.finish();
+                // Stop the server, the loop ends once the channel is closed.
                 self.receiver.close();
-                tx.send(Ok(()))
+                tx.send(result)
                     .map_err(|_| Dnf5ServerError::ResponseChannelClosed)?;
             }
         }
@@ -222,6 +227,15 @@ impl Dnf5Server {
             tracing::error!("libdnf5 commit failed: {error}");
         }
         Ok(result.is_ok())
+    }
+
+    /// Configures the installed system.
+    fn finish(&self) -> Dnf5ServerResult<()> {
+        let state = self.state.as_ref().ok_or(Dnf5ServerError::MissingState)?;
+        if state.options.only_required {
+            disable_weak_deps(&self.install_dir).map_err(Dnf5ServerError::ConfigWriteFailed)?;
+        }
+        Ok(())
     }
 
     fn add_repositories(dnf5: &Dnf5, state: &SoftwareState, issues: &mut WriteIssues) {
@@ -344,6 +358,19 @@ impl CommitCallbacks for InstallProgress {
     }
 }
 
+/// Configures libdnf5 in the given root to not install weak dependencies.
+fn disable_weak_deps(root: &Utf8Path) -> std::io::Result<()> {
+    let path = root.join(CONFIG_FILE);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(
+        path,
+        "# Use only hard dependencies as configured in installer\n\
+         [main]\ninstall_weak_deps=False\n",
+    )
+}
+
 fn priority(repo: &Repository) -> i32 {
     repo.priority
         .and_then(|p| i32::try_from(p).ok())
@@ -380,7 +407,10 @@ fn package_spec(name: &str, r#type: ResolvableType) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{gpg_key, package_spec, priority, Repository, ResolvableType};
+    use super::{
+        disable_weak_deps, gpg_key, package_spec, priority, Repository, ResolvableType, CONFIG_FILE,
+    };
+    use camino::Utf8Path;
 
     fn repo(url: &str, priority: Option<u32>) -> Repository {
         Repository {
@@ -391,6 +421,15 @@ mod tests {
             priority,
             autorefresh: true,
         }
+    }
+
+    #[test]
+    fn test_disable_weak_deps() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = Utf8Path::from_path(dir.path()).unwrap();
+        disable_weak_deps(root).unwrap();
+        let config = std::fs::read_to_string(root.join(CONFIG_FILE)).unwrap();
+        assert!(config.ends_with("\n[main]\ninstall_weak_deps=False\n"));
     }
 
     #[test]
