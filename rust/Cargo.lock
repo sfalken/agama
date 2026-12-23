@@ -1793,6 +1793,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dnf5-agama-dbus"
+version = "0.1.0"
+dependencies = [
+ "zbus",
+]
+
+[[package]]
 name = "dnf5-agama-sys"
 version = "0.1.0"
 dependencies = [

@@ -27,6 +27,7 @@ members = [
     "agama-users",
     "dnf5-agama",
     "dnf5-agama/dnf5-agama-sys",
+    "dnf5-agama-dbus",
 #   suse connect members below are build only if agama-software require it to avoid build on 32-bit arch
 #   "suseconnect-agama",
 #   "suseconnect-agama/suseconnect-agama-sys",
@@ -107,6 +108,7 @@ url = { version = "2.5.7", features = ["serde"] }
 uuid = { version = "1.17.0", features = ["serde", "v4"] }
 zbus = { version = "5.12.0", features = ["tokio"] }
 dnf5-agama = { path = "dnf5-agama" }
+dnf5-agama-dbus = { path = "dnf5-agama-dbus" }
 zypp-agama = { path = "zypp-agama" }
 
 [profile.dev]

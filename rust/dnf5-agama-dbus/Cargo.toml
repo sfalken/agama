@@ -1,0 +1,7 @@
+[package]
+name = "dnf5-agama-dbus"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+zbus = { workspace = true }
