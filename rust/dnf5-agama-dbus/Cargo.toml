@@ -4,4 +4,9 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+futures-util = { workspace = true }
+tokio = { workspace = true }
 zbus = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

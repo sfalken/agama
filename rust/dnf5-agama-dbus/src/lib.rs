@@ -2,14 +2,22 @@
 //!
 //! It is meant to replace the dnf5-agama crate, which links libdnf5 through a
 //! C++ shim, with calls to the `org.rpm.dnf.v0` service on the system bus.
+//! [Dnf5] offers the same API as the dnf5-agama context.
 //!
-//! Usage outline:
+//! Notes:
 //!
-//! 1. Write the `.repo` files to `<installroot>/etc/yum.repos.d` (the daemon
-//!    has no method to add a repository).
-//! 2. Bind-mount `/proc`, `/sys` and `/dev` into the installroot (the daemon
-//!    does not do it, and scriptlets fail without them).
-//! 3. Open a session with the `installroot` configuration and use the
-//!    `Rpm`, `Goal`, `Repo` and `Base` interfaces on its object path.
+//! * The daemon has no method to add a repository, so [Dnf5::add_repo] writes
+//!   a `.repo` file to `<installroot>/etc/yum.repos.d`.
+//! * The daemon does not mount `/proc`, `/sys` and `/dev` in the installroot,
+//!   and some scriptlets fail without them: the caller must mount them before
+//!   [Dnf5::commit].
+//! * The session interfaces (`Rpm`, `Goal`, `Repo` and `Base`) live on the
+//!   object path of the session opened with the `installroot` configuration.
 
+pub mod callbacks;
+pub use callbacks::CommitCallbacks;
+mod dnf5;
+pub use dnf5::Dnf5;
+pub mod errors;
+pub use errors::Dnf5Error;
 pub mod proxies;

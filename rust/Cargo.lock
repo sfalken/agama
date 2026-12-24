@@ -1796,6 +1796,9 @@ dependencies = [
 name = "dnf5-agama-dbus"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
+ "tempfile",
+ "tokio",
  "zbus",
 ]
 
