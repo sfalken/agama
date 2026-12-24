@@ -32,6 +32,10 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 zbus = { workspace = true }
 
+[features]
+# install with dnf5daemon-server (D-Bus) instead of the libdnf5 C++ shim
+dnf5-dbus = ["agama-software/dnf5-dbus"]
+
 [dev-dependencies]
 test-context = { workspace = true }
 
