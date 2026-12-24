@@ -149,3 +149,26 @@ fn test_commit() {
         recorder.downloaded, recorder.started, recorder.stopped
     );
 }
+/// Signed remote repository, checked like Agama does (metadata and packages).
+///
+/// It needs network access. Set `DNF5_AGAMA_SIGNED_REPO` to use another
+/// repository than Tumbleweed OSS, and `DNF5_AGAMA_SIGNED_REPO_KEY` to use
+/// another key (a wrong key must make it fail).
+#[test]
+#[ignore = "needs dnf5daemon-server, root and network"]
+fn test_signed_remote_repository() {
+    let url = std::env::var("DNF5_AGAMA_SIGNED_REPO")
+        .unwrap_or_else(|_| "https://download.opensuse.org/tumbleweed/repo/oss".to_string());
+    let key = std::env::var("DNF5_AGAMA_SIGNED_REPO_KEY")
+        .unwrap_or_else(|_| format!("{}/repodata/repomd.xml.key", url.trim_end_matches('/')));
+    let root = tempfile::tempdir().unwrap();
+    let dnf5 = Dnf5::new(root.path().to_str().unwrap()).unwrap();
+    dnf5.add_repo("signed", &url, Some(&key), 99).unwrap();
+    let result = dnf5.load_repos();
+    assert!(result.is_ok(), "{:?}", result.err());
+    dnf5.select("pattern() = minimal_base", false).unwrap();
+    let result = dnf5.resolve(true);
+    assert!(result.is_ok(), "{:?}", result.err());
+    eprintln!("packages to install: {}", dnf5.packages_to_install());
+    assert!(dnf5.packages_to_install() > 0);
+}
