@@ -181,6 +181,8 @@ fn test_commit() {
     assert_eq!(started, vec!["agama-dnf5-test", "agama-dnf5-test-dep"]);
     assert!(!recorder.stopped.is_empty());
     assert!(root.path().join("usr/lib/sysimage/rpm").exists());
+    // the repository definitions live on the host, not in the target
+    assert!(!root.path().join("etc/yum.repos.d").exists());
     eprintln!(
         "downloads: {:?}, started: {:?}, stopped: {:?}",
         recorder.downloaded, recorder.started, recorder.stopped

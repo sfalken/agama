@@ -18,9 +18,6 @@ use crate::{
     proxies::{BaseProxy, Dict, GoalProxy, RpmProxy, SessionManagerProxy, TransactionItem},
 };
 
-/// Directory of the repository files, relative to the installroot.
-const REPOS_DIR: &str = "etc/yum.repos.d";
-
 /// Goal.resolve result meaning the transaction cannot be done.
 const RESOLVE_ERROR: u32 = 2;
 
@@ -55,6 +52,21 @@ struct State {
     to_install: Option<u32>,
     /// Repositories added so far: id, URL and key URL.
     repos: Vec<(String, String, Option<String>)>,
+    /// Host directory with the repository files, removed when dropped.
+    repos_dir: Option<tempfile::TempDir>,
+}
+
+impl State {
+    /// The directory of the repository files, created on first use.
+    fn repos_dir(&mut self) -> Dnf5Result<PathBuf> {
+        if self.repos_dir.is_none() {
+            let dir = tempfile::Builder::new()
+                .prefix("dnf5-agama-repos-")
+                .tempdir()?;
+            self.repos_dir = Some(dir);
+        }
+        Ok(self.repos_dir.as_ref().unwrap().path().to_path_buf())
+    }
 }
 
 impl Dnf5 {
@@ -114,17 +126,15 @@ impl Dnf5 {
         if url.contains('\n') || gpgkey.is_some_and(|k| k.contains('\n')) {
             return Err(Dnf5Error::new("Invalid repository URL"));
         }
-        let dir = Path::new(&self.root).join(REPOS_DIR);
-        std::fs::create_dir_all(&dir)?;
+        let mut state = self.state.borrow_mut();
+        let dir = state.repos_dir()?;
         std::fs::write(
             repo_file_path(&dir, id),
             repo_file(id, url, gpgkey, priority),
         )?;
-        self.state.borrow_mut().repos.push((
-            id.to_string(),
-            url.to_string(),
-            gpgkey.map(str::to_string),
-        ));
+        state
+            .repos
+            .push((id.to_string(), url.to_string(), gpgkey.map(str::to_string)));
         Ok(())
     }
 
@@ -154,9 +164,13 @@ impl Dnf5 {
                 connection
             }
         };
-        let session =
-            self.runtime
-                .block_on(open_session(&connection, &self.root, state.weak_deps))?;
+        let repos_dir = state.repos_dir()?;
+        let session = self.runtime.block_on(open_session(
+            &connection,
+            &self.root,
+            &repos_dir,
+            state.weak_deps,
+        ))?;
         state.session = Some(session);
         Ok(())
     }
@@ -187,9 +201,11 @@ impl Dnf5 {
         // requested value and replay the selection
         if state.weak_deps == only_required {
             let specs = state.specs.clone();
+            let repos_dir = state.repos_dir()?;
             let reopened = self.runtime.block_on(async {
                 close_session(&connection, &session).await;
-                let session = open_session(&connection, &self.root, !only_required).await?;
+                let session =
+                    open_session(&connection, &self.root, &repos_dir, !only_required).await?;
                 for (spec, skip_if_missing) in &specs {
                     install(&connection, &session, spec, *skip_if_missing).await?;
                 }
@@ -249,11 +265,16 @@ impl Drop for Dnf5 {
 async fn open_session(
     connection: &Connection,
     root: &str,
+    repos_dir: &Path,
     weak_deps: bool,
 ) -> Dnf5Result<OwnedObjectPath> {
     let manager = SessionManagerProxy::new(connection).await?;
+    // reposdir is taken as a host path, so the repository files stay out of
+    // the target system
+    let repos_dir = repos_dir.to_string_lossy();
     let config: HashMap<&str, &str> = HashMap::from([
         ("installroot", root),
+        ("reposdir", repos_dir.as_ref()),
         (
             "install_weak_deps",
             if weak_deps { "true" } else { "false" },
@@ -675,8 +696,9 @@ mod tests {
             10,
         )
         .unwrap();
-        let content =
-            std::fs::read_to_string(root.path().join("etc/yum.repos.d/oss.repo")).unwrap();
+        let dir = dnf5.state.borrow_mut().repos_dir().unwrap();
+        assert!(!root.path().join("etc/yum.repos.d").exists());
+        let content = std::fs::read_to_string(dir.join("oss.repo")).unwrap();
         assert!(content.starts_with("[oss]\n"), "{content}");
         assert!(content.contains("\nbaseurl=https://example.net/oss\n"));
         assert!(content.contains("\npriority=10\n"));

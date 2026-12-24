@@ -7,7 +7,9 @@
 //! Notes:
 //!
 //! * The daemon has no method to add a repository, so [Dnf5::add_repo] writes
-//!   a `.repo` file to `<installroot>/etc/yum.repos.d`.
+//!   a `.repo` file to a private directory of the host, which the session
+//!   gets as `reposdir`. Nothing is left in the target system, and the
+//!   directory is removed when the context is dropped.
 //! * The daemon does not mount `/proc`, `/sys` and `/dev` in the installroot,
 //!   and some scriptlets fail without them: the caller must mount them before
 //!   [Dnf5::commit].
