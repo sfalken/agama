@@ -8,7 +8,7 @@
 //! The fixture repository is the one of the dnf5-agama crate. Set
 //! `DNF5_AGAMA_FIXTURE_REPO` to its path when running the binary elsewhere.
 
-use dnf5_agama_dbus::{CommitCallbacks, Dnf5};
+use dnf5_agama_dbus::{CommitCallbacks, Dnf5, ProblemKind};
 
 fn fixture_url() -> String {
     let path = std::env::var("DNF5_AGAMA_FIXTURE_REPO")
@@ -118,6 +118,16 @@ fn test_resolve_missing_package() {
     dnf5.select("does-not-exist", false).unwrap();
     let error = dnf5.resolve(false).unwrap_err();
     assert!(error.to_string().contains("does-not-exist"), "{error}");
+    eprintln!("problems: {:#?}", error.problems());
+    let problems = error.problems();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert_eq!(problems[0].kind, ProblemKind::NotFound);
+    assert_eq!(problems[0].spec.as_deref(), Some("does-not-exist"));
+    assert!(problems[0]
+        .message
+        .as_ref()
+        .unwrap()
+        .contains("does-not-exist"));
     assert_eq!(dnf5.packages_to_install(), 0);
 }
 

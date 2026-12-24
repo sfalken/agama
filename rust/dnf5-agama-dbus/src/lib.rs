@@ -19,5 +19,5 @@ pub use callbacks::CommitCallbacks;
 mod dnf5;
 pub use dnf5::Dnf5;
 pub mod errors;
-pub use errors::Dnf5Error;
+pub use errors::{Dnf5Error, Problem, ProblemKind};
 pub mod proxies;

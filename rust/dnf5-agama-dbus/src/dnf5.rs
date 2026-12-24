@@ -14,8 +14,8 @@ use zbus::{
 
 use crate::{
     callbacks::CommitCallbacks,
-    errors::{Dnf5Error, Dnf5Result},
-    proxies::{BaseProxy, GoalProxy, RpmProxy, SessionManagerProxy, TransactionItem},
+    errors::{Dnf5Error, Dnf5Result, Problem, ProblemKind},
+    proxies::{BaseProxy, Dict, GoalProxy, RpmProxy, SessionManagerProxy, TransactionItem},
 };
 
 /// Directory of the repository files, relative to the installroot.
@@ -380,10 +380,43 @@ async fn resolve(
     let options = HashMap::from([("interactive", &interactive)]);
     let (items, result) = goal.resolve(options).await?;
     if result >= RESOLVE_ERROR {
-        let problems = goal.get_transaction_problems_string().await?;
-        return Err(Dnf5Error::new(&problems.join("\n")));
+        let messages = goal.get_transaction_problems_string().await?;
+        // the text is what matters, so the structured data is best effort
+        let problems = match goal.get_transaction_problems().await {
+            Ok(dicts) => parse_problems(&dicts, &messages),
+            Err(_) => vec![],
+        };
+        return Err(Dnf5Error::with_problems(&messages.join("\n"), problems));
     }
     Ok(items)
+}
+
+/// Builds the problems from the `get_transaction_problems` dictionaries.
+///
+/// The messages (`get_transaction_problems_string`) come from the same logs,
+/// so they are matched by position when both have the same length.
+fn parse_problems(dicts: &[Dict], messages: &[String]) -> Vec<Problem> {
+    let same_length = dicts.len() == messages.len();
+    dicts
+        .iter()
+        .enumerate()
+        .map(|(i, dict)| Problem {
+            kind: ProblemKind::from_bits(dict_u32(dict, "problem").unwrap_or(0)),
+            action: dict_u32(dict, "action").unwrap_or(0),
+            spec: dict
+                .get("spec")
+                .and_then(|v| String::try_from(v.try_clone().ok()?).ok()),
+            details: dict
+                .get("additional_data")
+                .and_then(|v| Vec::<String>::try_from(v.try_clone().ok()?).ok())
+                .unwrap_or_default(),
+            message: same_length.then(|| messages[i].clone()),
+        })
+        .collect()
+}
+
+fn dict_u32(dict: &Dict, key: &str) -> Option<u32> {
+    u32::try_from(dict.get(key)?.try_clone().ok()?).ok()
 }
 
 /// State of a running transaction, built from the daemon signals.
@@ -730,6 +763,43 @@ mod tests {
         std::fs::write(&key, "-----BEGIN PGP PUBLIC KEY BLOCK-----").unwrap();
         assert!(check_repo("r", &url, Some(&key_url)).is_none());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn test_parse_problems() {
+        let owned = |v: Value| zbus::zvariant::OwnedValue::try_from(v).unwrap();
+        let dict = Dict::from([
+            ("action".to_string(), owned(Value::from(0u32))),
+            ("problem".to_string(), owned(Value::from(1u32 << 1))),
+            ("spec".to_string(), owned(Value::from("nothing"))),
+            (
+                "additional_data".to_string(),
+                owned(Value::from(vec!["hint".to_string()])),
+            ),
+        ]);
+        let bare = Dict::from([("problem".to_string(), owned(Value::from(1u32 << 20)))]);
+        let messages = vec![
+            "No match for argument: nothing".to_string(),
+            "x".to_string(),
+        ];
+        let problems = parse_problems(&[dict.clone(), bare.clone()], &messages);
+        assert_eq!(
+            problems[0],
+            Problem {
+                kind: ProblemKind::NotFound,
+                action: 0,
+                spec: Some("nothing".to_string()),
+                details: vec!["hint".to_string()],
+                message: Some("No match for argument: nothing".to_string()),
+            }
+        );
+        assert_eq!(problems[1].kind, ProblemKind::Other(1 << 20));
+        assert_eq!(problems[1].spec, None);
+        // different lengths: no way to tell which message goes where
+        let problems = parse_problems(&[dict], &messages);
+        assert_eq!(problems[0].message, None);
+        assert_eq!(ProblemKind::from_bits(1), ProblemKind::Solver);
+        assert_eq!(ProblemKind::from_bits(1 << 2), ProblemKind::Excluded);
     }
 
     #[test]
