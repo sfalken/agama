@@ -108,6 +108,7 @@ impl TestModel {
 }
 
 #[tokio::test]
+#[cfg_attr(feature = "dnf5-dbus", ignore = "needs dnf5daemon-server and root")]
 async fn test_write_and_finish() {
     let mut model = TestModel::start().await;
     model.write().await;

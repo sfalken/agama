@@ -393,6 +393,7 @@ dependencies = [
  "camino",
  "curl",
  "dnf5-agama",
+ "dnf5-agama-dbus",
  "futures-util",
  "gettext-rs",
  "glob",
