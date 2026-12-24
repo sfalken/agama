@@ -53,6 +53,8 @@ struct State {
     specs: Vec<(String, bool)>,
     /// Number of packages to install, set by the last successful resolve.
     to_install: Option<u32>,
+    /// Repositories added so far: id, URL and key URL.
+    repos: Vec<(String, String, Option<String>)>,
 }
 
 impl Dnf5 {
@@ -118,6 +120,11 @@ impl Dnf5 {
             repo_file_path(&dir, id),
             repo_file(id, url, gpgkey, priority),
         )?;
+        self.state.borrow_mut().repos.push((
+            id.to_string(),
+            url.to_string(),
+            gpgkey.map(str::to_string),
+        ));
         Ok(())
     }
 
@@ -128,6 +135,16 @@ impl Dnf5 {
         let mut state = self.state.borrow_mut();
         if state.session.is_some() {
             return Err(Dnf5Error::new("The repositories are already loaded"));
+        }
+        // the daemon only says that reading failed, so look for the obvious
+        // causes first and report them by name
+        let problems: Vec<String> = state
+            .repos
+            .iter()
+            .filter_map(|(id, url, key)| check_repo(id, url, key.as_deref()))
+            .collect();
+        if !problems.is_empty() {
+            return Err(Dnf5Error::new(&problems.join("\n")));
         }
         let connection = match &state.connection {
             Some(connection) => connection.clone(),
@@ -250,17 +267,76 @@ async fn open_session(
         .path(session.clone())?
         .build()
         .await?;
-    match base.read_all_repos().await {
+    // subscribe before reading, the failure reason only travels in the signals
+    let mut download_end = base.receive_download_end().await?;
+    let result = base.read_all_repos().await;
+    let mut failed = vec![];
+    while let Ok(Some(signal)) = tokio::time::timeout(SIGNALS_GRACE, download_end.next()).await {
+        if let Ok(args) = signal.args() {
+            let status = args.transfer_status;
+            if status != TRANSFER_SUCCESSFUL && status != TRANSFER_ALREADY_EXISTS {
+                failed.push(download_failure(args.download_id, args.message));
+            }
+        }
+    }
+    match result {
         Ok(true) => Ok(session),
         Ok(false) => {
             close_session(connection, &session).await;
-            Err(Dnf5Error::new("Could not read the repositories"))
+            Err(Dnf5Error::new(&read_failure(&failed)))
         }
         Err(error) => {
             close_session(connection, &session).await;
             Err(error.into())
         }
     }
+}
+
+/// Describes a failed repository download.
+fn download_failure(id: &str, message: &str) -> String {
+    let name = id.strip_prefix("repo:").unwrap_or(id);
+    if message.is_empty() {
+        format!("Download of the repository {name} failed")
+    } else {
+        format!("Download of the repository {name} failed: {message}")
+    }
+}
+
+/// Error message for a failed read of the repositories.
+fn read_failure(failed: &[String]) -> String {
+    if failed.is_empty() {
+        "Could not read the repositories".to_string()
+    } else {
+        format!("Could not read the repositories.\n{}", failed.join("\n"))
+    }
+}
+
+/// Checks what can be checked without the network: a local repository must
+/// have its metadata and a local key must look like a PGP key.
+fn check_repo(id: &str, url: &str, gpgkey: Option<&str>) -> Option<String> {
+    if let Some(path) = url.strip_prefix("file://") {
+        if !Path::new(path).join("repodata/repomd.xml").is_file() {
+            return Some(format!(
+                "The repository {id} has no metadata at {url} (repodata/repomd.xml)"
+            ));
+        }
+    }
+    if let Some(path) = gpgkey.and_then(|k| k.strip_prefix("file://")) {
+        match std::fs::read_to_string(path) {
+            Ok(key) if key.contains("BEGIN PGP PUBLIC KEY BLOCK") => {}
+            Ok(_) => {
+                return Some(format!(
+                    "The key of the repository {id} at {path} is not a PGP public key"
+                ))
+            }
+            Err(error) => {
+                return Some(format!(
+                    "Cannot read the key of the repository {id} at {path}: {error}"
+                ))
+            }
+        }
+    }
+    None
 }
 
 /// Closes a session. Errors are ignored, as there is nothing to do about them.
@@ -630,6 +706,44 @@ mod tests {
             item("Group", "Install"),
         ];
         assert_eq!(packages_to_install(&items), 2);
+    }
+
+    #[test]
+    fn test_check_repo() {
+        let dir = std::env::temp_dir().join(format!("d5-check-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("repodata")).unwrap();
+        let url = format!("file://{}", dir.display());
+        assert!(check_repo("r", &url, None).unwrap().contains("no metadata"));
+        std::fs::write(dir.join("repodata/repomd.xml"), "").unwrap();
+        assert!(check_repo("r", &url, None).is_none());
+        assert!(check_repo("r", "https://example.org/repo", None).is_none());
+
+        let key = dir.join("key");
+        let key_url = format!("file://{}", key.display());
+        assert!(check_repo("r", &url, Some(&key_url))
+            .unwrap()
+            .contains("Cannot read"));
+        std::fs::write(&key, "junk").unwrap();
+        assert!(check_repo("r", &url, Some(&key_url))
+            .unwrap()
+            .contains("not a PGP"));
+        std::fs::write(&key, "-----BEGIN PGP PUBLIC KEY BLOCK-----").unwrap();
+        assert!(check_repo("r", &url, Some(&key_url)).is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn test_read_failure() {
+        assert_eq!(read_failure(&[]), "Could not read the repositories");
+        let failed = vec![download_failure("repo:oss", "Bad signature")];
+        assert_eq!(
+            read_failure(&failed),
+            "Could not read the repositories.\nDownload of the repository oss failed: Bad signature"
+        );
+        assert_eq!(
+            download_failure("repo:oss", ""),
+            "Download of the repository oss failed"
+        );
     }
 
     #[test]

@@ -53,6 +53,33 @@ fn test_load_repos_with_unreachable_repository() {
 
 #[test]
 #[ignore = "needs dnf5daemon-server and root"]
+fn test_load_repos_reports_missing_repository() {
+    let root = tempfile::tempdir().unwrap();
+    let dnf5 = Dnf5::new(root.path().to_str().unwrap()).unwrap();
+    dnf5.add_repo("missing", "file:///does/not/exist", None, 99)
+        .unwrap();
+    let error = dnf5.load_repos().unwrap_err().to_string();
+    assert!(error.contains("missing"), "{error}");
+}
+
+#[test]
+#[ignore = "needs dnf5daemon-server and root"]
+fn test_load_repos_reports_broken_metadata() {
+    // the metadata exists, so only the daemon can tell it is broken
+    let repo = tempfile::tempdir().unwrap();
+    std::fs::create_dir(repo.path().join("repodata")).unwrap();
+    std::fs::write(repo.path().join("repodata/repomd.xml"), "junk").unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let dnf5 = Dnf5::new(root.path().to_str().unwrap()).unwrap();
+    let url = format!("file://{}", repo.path().display());
+    dnf5.add_repo("broken", &url, None, 99).unwrap();
+    let error = dnf5.load_repos().unwrap_err().to_string();
+    println!("{error}");
+    assert!(error.contains("Could not read the repositories"), "{error}");
+}
+
+#[test]
+#[ignore = "needs dnf5daemon-server and root"]
 fn test_resolve_with_dependencies() {
     let (_root, dnf5) = fixture_repo();
     dnf5.select("agama-dnf5-test", false).unwrap();
