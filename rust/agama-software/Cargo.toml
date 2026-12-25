@@ -11,8 +11,7 @@ agama-utils = { workspace = true }
 async-trait = { workspace = true }
 camino = { workspace = true }
 curl = { workspace = true }
-dnf5-agama = { workspace = true }
-dnf5-agama-dbus = { workspace = true, optional = true }
+dnf5-agama-dbus = { workspace = true }
 futures-util = { workspace = true }
 gettext-rs = { workspace = true }
 glob = { workspace = true }
@@ -23,10 +22,6 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 url = { workspace = true }
 zypp-agama = { workspace = true }
-
-[features]
-# install with dnf5daemon-server (D-Bus) instead of the libdnf5 C++ shim
-dnf5-dbus = ["dep:dnf5-agama-dbus"]
 
 [dev-dependencies]
 serde_yaml = { workspace = true }

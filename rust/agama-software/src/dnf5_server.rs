@@ -33,9 +33,6 @@ use agama_utils::{
     progress,
 };
 use camino::{Utf8Path, Utf8PathBuf};
-#[cfg(not(feature = "dnf5-dbus"))]
-use dnf5_agama::{CommitCallbacks, Dnf5, Dnf5Error};
-#[cfg(feature = "dnf5-dbus")]
 use dnf5_agama_dbus::{CommitCallbacks, Dnf5, Dnf5Error};
 use gettextrs::gettext;
 use std::collections::HashSet;

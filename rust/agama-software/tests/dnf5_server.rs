@@ -104,7 +104,7 @@ impl TestServer {
 }
 
 #[tokio::test]
-#[cfg_attr(feature = "dnf5-dbus", ignore = "needs dnf5daemon-server and root")]
+#[ignore = "needs dnf5daemon-server and root"]
 async fn test_write() {
     let server = TestServer::start();
     let issues = server
@@ -114,7 +114,7 @@ async fn test_write() {
 }
 
 #[tokio::test]
-#[cfg_attr(feature = "dnf5-dbus", ignore = "needs dnf5daemon-server and root")]
+#[ignore = "needs dnf5daemon-server and root"]
 async fn test_write_missing_package() {
     let server = TestServer::start();
     let issues = server
@@ -125,7 +125,7 @@ async fn test_write_missing_package() {
 }
 
 #[tokio::test]
-#[cfg_attr(feature = "dnf5-dbus", ignore = "needs dnf5daemon-server and root")]
+#[ignore = "needs dnf5daemon-server and root"]
 async fn test_write_unreachable_repository() {
     let server = TestServer::start();
     let repo = fixture_repo("file:///does/not/exist");

@@ -51,10 +51,6 @@ url = { workspace = true }
 name = "agama-web-server"
 path = "src/agama-web-server.rs"
 
-[features]
-# install with dnf5daemon-server (D-Bus) instead of the libdnf5 C++ shim
-dnf5-dbus = ["agama-manager/dnf5-dbus"]
-
 [dev-dependencies]
 test-context = { workspace = true }
 tokio-tungstenite = "0.29.0"
