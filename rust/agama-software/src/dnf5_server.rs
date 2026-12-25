@@ -302,10 +302,7 @@ impl Dnf5Server {
         }
 
         if let Err(error) = dnf5.resolve(state.options.only_required) {
-            let message = gettext("There are conflicts in the software selection");
-            issues
-                .software
-                .push(Issue::new("conflict", &message).with_details(&error.to_string()));
+            issues.software.extend(resolve_issues(&error));
         }
     }
 
@@ -396,6 +393,37 @@ fn priority(repo: &Repository) -> i32 {
         .unwrap_or(DEFAULT_PRIORITY)
 }
 
+/// Builds the issues for a failed resolution, one per problem found.
+///
+/// An error without structured problems (e.g., the daemon could not list
+/// them) becomes a single issue with the whole message as details.
+fn resolve_issues(error: &Dnf5Error) -> Vec<Issue> {
+    let generic = gettext("There are conflicts in the software selection");
+    if error.problems().is_empty() {
+        return vec![Issue::new("conflict", &generic).with_details(&error.to_string())];
+    }
+
+    error
+        .problems()
+        .iter()
+        .map(|problem| {
+            let description = problem.message.as_deref().unwrap_or(&generic);
+            let mut details = problem.details.clone();
+            if let Some(spec) = &problem.spec {
+                details.insert(0, spec.clone());
+            }
+            let issue = Issue::new("conflict", description);
+            if details.is_empty() && problem.message.is_none() {
+                issue.with_details(&error.to_string())
+            } else if details.is_empty() {
+                issue
+            } else {
+                issue.with_details(&details.join("\n"))
+            }
+        })
+        .collect()
+}
+
 /// Returns the key to check the repository signatures, if any.
 ///
 /// Remote repositories are expected to publish their key at the usual place,
@@ -427,10 +455,82 @@ fn package_spec(name: &str, r#type: ResolvableType) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        disable_weak_deps, gpg_key, package_spec, priority, remove_daemon_cache, Repository,
-        ResolvableType, CONFIG_FILE, DAEMON_CACHE_DIR,
+        disable_weak_deps, gpg_key, package_spec, priority, remove_daemon_cache, resolve_issues,
+        Repository, ResolvableType, CONFIG_FILE, DAEMON_CACHE_DIR,
     };
     use camino::Utf8Path;
+    use dnf5_agama_dbus::{Dnf5Error, Problem, ProblemKind};
+
+    fn problem(kind: ProblemKind, spec: &str, message: Option<&str>) -> Problem {
+        Problem {
+            kind,
+            action: 0,
+            spec: Some(spec.to_string()),
+            details: vec![],
+            message: message.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn test_resolve_issues_without_problems() {
+        let issues = resolve_issues(&Dnf5Error::new("something failed"));
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].class, "conflict");
+        assert_eq!(issues[0].details.as_deref(), Some("something failed"));
+    }
+
+    #[test]
+    fn test_resolve_issues_one_per_problem() {
+        let error = Dnf5Error::with_problems(
+            "No match for argument: foo\nNo match for argument: bar",
+            vec![
+                problem(
+                    ProblemKind::NotFound,
+                    "foo",
+                    Some("No match for argument: foo"),
+                ),
+                problem(
+                    ProblemKind::NotFound,
+                    "bar",
+                    Some("No match for argument: bar"),
+                ),
+            ],
+        );
+        let issues = resolve_issues(&error);
+        assert_eq!(issues.len(), 2);
+        assert_eq!(issues[0].class, "conflict");
+        assert_eq!(issues[0].description, "No match for argument: foo");
+        assert_eq!(issues[0].details.as_deref(), Some("foo"));
+        assert_eq!(issues[1].description, "No match for argument: bar");
+    }
+
+    #[test]
+    fn test_resolve_issues_problem_without_message() {
+        let mut solver = problem(ProblemKind::Solver, "foo", None);
+        solver.details = vec!["needs bar".to_string()];
+        let error = Dnf5Error::with_problems("blob", vec![solver]);
+        let issues = resolve_issues(&error);
+        assert_eq!(issues.len(), 1);
+        assert_eq!(
+            issues[0].description,
+            "There are conflicts in the software selection"
+        );
+        assert_eq!(issues[0].details.as_deref(), Some("foo\nneeds bar"));
+    }
+
+    #[test]
+    fn test_resolve_issues_bare_problem_keeps_the_text() {
+        let bare = Problem {
+            kind: ProblemKind::Other(0),
+            action: 0,
+            spec: None,
+            details: vec![],
+            message: None,
+        };
+        let error = Dnf5Error::with_problems("blob", vec![bare]);
+        let issues = resolve_issues(&error);
+        assert_eq!(issues[0].details.as_deref(), Some("blob"));
+    }
 
     fn repo(url: &str, priority: Option<u32>) -> Repository {
         Repository {
