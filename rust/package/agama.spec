@@ -27,11 +27,10 @@ Url:            https://github.com/agama-project/agama
 Source0:        agama.tar
 Source1:        vendor.tar.zst
 
-# zypp-c-api and dnf5-c-api dependencies
+# zypp-c-api dependencies
 BuildRequires: gcc
 BuildRequires: gcc-c++
 BuildRequires: make
-BuildRequires: libdnf5-devel
 BuildRequires: libzypp-devel
 %ifnarch %ix86 s390 %arm32
 BuildRequires: libsuseconnect

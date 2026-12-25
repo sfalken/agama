@@ -37,7 +37,8 @@ fn fixture_repo(url: &str) -> Repository {
 }
 
 fn local_repo() -> Repository {
-    let path = Utf8PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../dnf5-agama/fixtures/repo");
+    let path =
+        Utf8PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../dnf5-agama-dbus/fixtures/repo");
     fixture_repo(&format!("file://{path}"))
 }
 

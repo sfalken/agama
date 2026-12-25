@@ -136,7 +136,6 @@ jobs:
         findutils
         gcc-c++
         git
-        libdnf5-devel
         libopenssl-3-devel
         libsuseconnect
         libzypp-devel
@@ -203,7 +202,6 @@ jobs:
         glibc-locale
         golang-github-google-jsonnet
         jq
-        libdnf5-devel
         libopenssl-3-devel
         libsuseconnect
         libzypp-devel
@@ -321,7 +319,6 @@ jobs:
         dbus-1-daemon
         gcc-c++
         git
-        libdnf5-devel
         libopenssl-3-devel
         libsuseconnect
         libzypp-devel

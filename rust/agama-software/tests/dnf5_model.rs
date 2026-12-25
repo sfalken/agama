@@ -73,7 +73,7 @@ impl TestModel {
 
     fn state() -> SoftwareState {
         let path =
-            Utf8PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../dnf5-agama/fixtures/repo");
+            Utf8PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../dnf5-agama-dbus/fixtures/repo");
         let mut state = SoftwareState::new("test_product");
         state.repositories = vec![Repository {
             name: "fixture".to_string(),

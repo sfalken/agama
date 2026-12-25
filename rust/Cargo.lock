@@ -1785,14 +1785,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dnf5-agama"
-version = "0.1.0"
-dependencies = [
- "dnf5-agama-sys",
- "tempfile",
-]
-
-[[package]]
 name = "dnf5-agama-dbus"
 version = "0.1.0"
 dependencies = [
@@ -1800,13 +1792,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "zbus",
-]
-
-[[package]]
-name = "dnf5-agama-sys"
-version = "0.1.0"
-dependencies = [
- "bindgen 0.72.1",
 ]
 
 [[package]]

@@ -5,14 +5,14 @@
 //!
 //!   cargo test -p dnf5-agama-dbus --test daemon -- --ignored --test-threads=1
 //!
-//! The fixture repository is the one of the dnf5-agama crate. Set
+//! The fixture repository lives in fixtures/repo of this crate. Set
 //! `DNF5_AGAMA_FIXTURE_REPO` to its path when running the binary elsewhere.
 
 use dnf5_agama_dbus::{CommitCallbacks, Dnf5, ProblemKind};
 
 fn fixture_url() -> String {
     let path = std::env::var("DNF5_AGAMA_FIXTURE_REPO")
-        .unwrap_or_else(|_| format!("{}/../dnf5-agama/fixtures/repo", env!("CARGO_MANIFEST_DIR")));
+        .unwrap_or_else(|_| format!("{}/fixtures/repo", env!("CARGO_MANIFEST_DIR")));
     format!("file://{path}")
 }
 
