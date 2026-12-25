@@ -50,6 +50,9 @@ const LOG_FILE: &str = "agama-dnf5.log";
 /// libdnf5 configuration written to the target system.
 const CONFIG_FILE: &str = "etc/dnf/libdnf5.conf.d/50-installer.conf";
 
+/// Cache of the dnf5daemon-server in the target system (relative to its root).
+const DAEMON_CACHE_DIR: &str = "var/cache/dnf5daemon-server";
+
 #[derive(thiserror::Error, Debug)]
 pub enum Dnf5ServerError {
     #[error("Response channel closed")]
@@ -235,6 +238,11 @@ impl Dnf5Server {
         if state.options.only_required {
             disable_weak_deps(&self.install_dir).map_err(Dnf5ServerError::ConfigWriteFailed)?;
         }
+        // The cache is only a leftover of the installation, so a failure to
+        // remove it must not fail the installation.
+        if let Err(error) = remove_daemon_cache(&self.install_dir) {
+            tracing::warn!("Could not remove the dnf5daemon-server cache: {error}");
+        }
         Ok(())
     }
 
@@ -371,6 +379,17 @@ fn disable_weak_deps(root: &Utf8Path) -> std::io::Result<()> {
     )
 }
 
+/// Removes the cache that dnf5daemon-server leaves in the given root.
+///
+/// It holds only repository metadata, which the installed system downloads
+/// again when it needs it.
+fn remove_daemon_cache(root: &Utf8Path) -> std::io::Result<()> {
+    match std::fs::remove_dir_all(root.join(DAEMON_CACHE_DIR)) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
+}
+
 fn priority(repo: &Repository) -> i32 {
     repo.priority
         .and_then(|p| i32::try_from(p).ok())
@@ -408,7 +427,8 @@ fn package_spec(name: &str, r#type: ResolvableType) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        disable_weak_deps, gpg_key, package_spec, priority, Repository, ResolvableType, CONFIG_FILE,
+        disable_weak_deps, gpg_key, package_spec, priority, remove_daemon_cache, Repository,
+        ResolvableType, CONFIG_FILE, DAEMON_CACHE_DIR,
     };
     use camino::Utf8Path;
 
@@ -430,6 +450,22 @@ mod tests {
         disable_weak_deps(root).unwrap();
         let config = std::fs::read_to_string(root.join(CONFIG_FILE)).unwrap();
         assert!(config.ends_with("\n[main]\ninstall_weak_deps=False\n"));
+    }
+
+    #[test]
+    fn test_remove_daemon_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = Utf8Path::from_path(dir.path()).unwrap();
+        // nothing to remove
+        remove_daemon_cache(root).unwrap();
+
+        let cache = root.join(DAEMON_CACHE_DIR);
+        std::fs::create_dir_all(cache.join("repo-solv")).unwrap();
+        std::fs::write(cache.join("repo-solv/repo.solv"), "data").unwrap();
+        remove_daemon_cache(root).unwrap();
+        assert!(!cache.exists());
+        // the rest of /var/cache stays
+        assert!(root.join("var/cache").exists());
     }
 
     #[test]
